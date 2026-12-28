@@ -23,8 +23,10 @@ Every transmission has a stop control and a time limit. Test receive first, then
   `engine/build.sh` builds it, `engine/run-bench.sh` measures it, `engine/RESULTS.md` has the numbers.
 - Builds and tests on macOS and Linux. Windows is not tested.
 - Exchanges text with fldigi 4.2.03 in both directions, over virtual audio cables (`engine/RESULTS.md`).
+- `rig/`: reads frequency and mode from a shared `rigctld`, reconnects by itself, and has no transmit or settings code.
+  Tested on Linux with Hamlib 4.5.5's simulated radio, with and without `--vfo`. Not yet tried with a real radio.
 
 ## Next
-1. Rig connection through `rigctld`: read frequency and mode only, no transmit control.
+1. Try `rig/watch.js` with the FTdx10, next to World Radio League on the same `rigctld`.
 2. Live audio in and out, receive only, then connect the chat window. Hide stray characters around Olivia and Contestia messages.
 3. RTTY and THOR.

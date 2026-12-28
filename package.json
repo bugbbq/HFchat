@@ -1,0 +1,10 @@
+{
+  "name": "ragchew",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "rig": "node rig/watch.js",
+    "test": "node --test rig/rig.test.js"
+  }
+}
