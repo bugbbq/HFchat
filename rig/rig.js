@@ -1,6 +1,6 @@
 // Reads the radio's frequency and mode from a Hamlib rigctld server, which other apps can share.
-// Read-only on purpose: the three questions in ASK are the only things this file ever sends.
-// There is no transmit, tuning or settings code here.
+// It asks the questions in ASK, and tune() changes frequency and mode when the operator picks a band.
+// Those are the only things this file ever sends. There is no transmit code here.
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
 
@@ -8,6 +8,7 @@ const ASK = Object.freeze({
   vfoMode: '+\\chk_vfo',  // was rigctld started with --vfo? If so the next two must name a VFO
   freq: '+f',
   mode: '+m',
+  keyed: '+t',            // is the radio transmitting? Asked only before tuning
 });
 
 const BANDS = [
@@ -24,7 +25,7 @@ export const bandOf = hz => BANDS.find(([, lo, hi]) => hz >= lo * 1e6 && hz <= h
  * freq is in Hz. The radio values are null unless status is 'connected', so old readings never look current.
  */
 export class Rig extends EventEmitter {
-  #sock = null; #timer = null; #running = false; #buf = ''; #wait = null; #last = '';
+  #sock = null; #timer = null; #running = false; #buf = ''; #wait = null; #last = ''; #job = null; #wake = null;
   state = { status: 'offline', message: 'Not started', freq: null, band: null, mode: null, passband: null };
 
   constructor({ host = '127.0.0.1', port = 4532, pollMs = 1000, retryMs = 3000, timeoutMs = 10000 } = {}) {
@@ -57,6 +58,7 @@ export class Rig extends EventEmitter {
     this.#sock = null; this.#buf = '';
     s?.destroy();
     this.#wait?.reject(new Error('closed'));
+    this.#job?.fail(new Error('The connection to the radio was lost')); this.#job = null; this.#wake?.();
   }
 
   #connect() {
@@ -89,6 +91,7 @@ export class Rig extends EventEmitter {
     const v = await this.#ask(ASK.vfoMode, /^(?:ChkVFO:\s*)?([01])\s*$/m);
     const vfo = v.match?.[1] === '1' ? ' currVFO' : '';
     while (sock === this.#sock) {
+      if (this.#job) await this.#move(vfo);
       const f = await this.#ask(ASK.freq + vfo, /^Frequency:\s*(\d+)[^\n]*\n(?:[^\n]*\n)*?RPRT 0\s*$/m);
       const m = f.match && await this.#ask(ASK.mode + vfo, /^Mode:\s*(\S+)\s*\nPassband:\s*(-?\d+)\s*\n(?:[^\n]*\n)*?RPRT 0\s*$/m);
       if (f.match && m.match) {
@@ -97,8 +100,28 @@ export class Rig extends EventEmitter {
       } else {
         this.#set('no-radio', `rigctld is running, but the radio isn't answering (Hamlib error ${(f.match ? m : f).error}). Is it on and plugged in?`);
       }
-      await new Promise(r => { this.#timer = setTimeout(r, this.pollMs); });
+      if (!this.#job) await new Promise(r => { this.#wake = r; this.#timer = setTimeout(r, this.pollMs); });
     }
+  }
+
+  /** Moves the radio to freq (Hz) and mode (a Hamlib name such as PKTUSB). Never while it is transmitting. */
+  tune(freq, mode) {
+    if (!Number.isInteger(freq) || !bandOf(freq)) return Promise.reject(new Error('That frequency is outside the ham bands'));
+    if (!/^[A-Z]{2,8}$/.test(mode)) return Promise.reject(new Error('Unknown radio mode'));
+    if (this.state.status !== 'connected') return Promise.reject(new Error("The radio isn't connected"));
+    this.#job?.fail(new Error('Replaced by a newer choice'));
+    return new Promise((done, fail) => { this.#job = { freq, mode, done, fail }; clearTimeout(this.#timer); this.#wake?.(); });
+  }
+
+  async #move(vfo) {
+    const job = this.#job, ok = /^RPRT 0\s*$/m;
+    const keyed = await this.#ask(ASK.keyed + vfo, /^PTT:\s*(\d+)[^\n]*\n(?:[^\n]*\n)*?RPRT 0\s*$/m);
+    let problem = keyed.match && keyed.match[1] !== '0' ? 'The radio is transmitting, so Ragchew left it alone' : '';
+    if (!problem && !(await this.#ask(`+F${vfo} ${job.freq}`, ok)).match) problem = "The radio didn't accept that frequency";
+    // -1 leaves the filter width as the operator set it.
+    if (!problem && !(await this.#ask(`+M${vfo} ${job.mode} -1`, ok)).match) problem = `The frequency changed, but the radio didn't accept the mode ${job.mode}`;
+    if (this.#job === job) this.#job = null;
+    problem ? job.fail(new Error(problem)) : job.done();
   }
 
   // One question at a time. Resolves with { match } or, if rigctld reports a failure, { error }.

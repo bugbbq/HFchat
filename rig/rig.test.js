@@ -107,3 +107,23 @@ for (const extra of [[], ['--vfo']]) {
     assert.equal(st.band, '40m');
   });
 }
+
+test('tuning: sets frequency then mode, only when asked', async t => {
+  let hz = 14071000, mode = 'USB', keyed = 0;
+  const s = await fake(t, l => l === '+t' ? `get_ptt:\nPTT: ${keyed}\nRPRT 0\n` : l.startsWith('+F') ? (hz = Number(l.split(' ').at(-1)), 'set_freq: x\nRPRT 0\n') : l.startsWith('+M') ? (mode = l.split(' ')[1], 'set_mode: x\nRPRT 0\n')
+    : l === '+f' ? `get_freq:\nFrequency: ${hz}\nRPRT 0\n` : l === '+m' ? `get_mode:\nMode: ${mode}\nPassband: 3000\nRPRT 0\n` : normal(l));
+  const rig = begin(t, { port: s.port });
+  await assert.rejects(rig.tune(7070000, 'PKTUSB'), /isn't connected/);
+  await until(rig, x => x.status === 'connected');
+  await rig.tune(7070000, 'PKTUSB'); await until(rig, x => x.freq === 7070000 && x.mode === 'PKTUSB');
+  assert.deepEqual(s.heard.filter(l => /^\+[tFM]/.test(l)), ['+t', '+F 7070000', '+M PKTUSB -1']);
+  await assert.rejects(rig.tune(11000000, 'PKTUSB'), /outside the ham bands/); await assert.rejects(rig.tune(7070000, 'X\nT 1'), /Unknown radio mode/);
+  keyed = 1; await assert.rejects(rig.tune(14070000, 'PKTUSB'), /transmitting/); assert.equal(hz, 7070000);
+});
+test('real rigctld: tuning', { skip: spawnSync('rigctld', ['--version']).error && 'Hamlib not installed' }, async t => {
+  for (const extra of [[], ['--vfo']]) {
+    const port = 45320 + extra.length, p = spawn('rigctld', ['-m', '1', '-T', '127.0.0.1', '-t', port, ...extra]); t.after(() => p.kill());
+    const rig = begin(t, { port, timeoutMs: 3000 }); await until(rig, x => x.status === 'connected');
+    await rig.tune(14090000, 'PKTUSB'); const st = await until(rig, x => x.freq === 14090000); assert.equal(st.mode, 'PKTUSB'); assert.equal(st.band, '20m');
+  }
+});

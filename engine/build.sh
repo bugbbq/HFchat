@@ -7,4 +7,4 @@ if [ "$(uname)" = Darwin ]; then
   H="$(xcrun --show-sdk-path)/usr/include/c++/v1"
   [ -f "$H/cmath" ] && STD="-nostdinc++ -isystem $H"
 fi
-for t in bench wavtool; do c++ -std=c++17 -O2 -w $STD -Ivendor/fldigi $t.cpp vendor/fldigi/pskvaricode.cxx -o build/$t || exit 1; done
+for t in bench wavtool jttytest scantest; do c++ -std=c++17 -O2 -w $STD -Ivendor/fldigi $t.cpp vendor/fldigi/pskvaricode.cxx -o build/$t || exit 1; done

@@ -1,0 +1,47 @@
+import { Alert, Anchor, Badge, Button, Group, Progress, Select, Text } from '@mantine/core';
+import { IconAlertTriangle } from '@tabler/icons-react';
+import { useEffect, useRef } from 'react';
+import { chat } from './messages.js';
+import { MODES, callingHz, mhz } from './modes.js';
+import { fail } from './notes.jsx';
+import { SPAN, goTo, paint, pick, pickAt, rx, select } from './receiver.js';
+import { settings, useStore } from './store.js';
+
+const pct = hz => `${hz / SPAN * 100}%`;
+// Labels that would overlap go on the next line down.
+function rows(signals) {
+  const ends = [];
+  return signals.map(s => { const at = s.hz / SPAN, w = .085; let r = ends.findIndex(e => at - w / 2 > e); if (r < 0) r = ends.length < 4 ? ends.length : ends.indexOf(Math.min(...ends)); ends[r] = at + w / 2; return { ...s, row: r }; });
+}
+function Labels() {
+  const signals = useStore(rx, s => s.signals), mine = useStore(settings, s => s.call), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
+  return rows(signals).map(s => (
+    <button key={s.id} type="button" className="sig" data-on={s.on} data-tuned={s.mode === mode && Math.abs(s.hz - hz) < 20} style={{ left: pct(s.hz), top: 24 + s.row * 25 }}
+      onClick={e => { e.stopPropagation(); pick(s); }} aria-label={`${s.call ?? 'Unknown station'}, ${s.mode}, ${s.hz} hertz${s.on ? '' : ', stopped'}`}>
+      <b>{s.call === mine && mine ? 'You' : s.call ?? '?'}</b> {s.mode}</button>));
+}
+export function Receiver({ openSettings }) {
+  const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
+  const { note, warn, checking, rig, level } = useStore(rx, s => s), active = useStore(chat, s => s.active);
+  useEffect(() => paint(canvas.current), []);
+  const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null;
+  const keys = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d && e.target === e.currentTarget) { e.preventDefault(); select(mode, hz + d); } };
+  return (
+    <section className="panel rx" aria-label="Receiver">
+      <Group px="md" py={7} gap="md">
+        <Group gap={8}><Text size="sm" c="dimmed" component="label" htmlFor="mode">Mode</Text>
+          <Select id="mode" size="xs" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => select(m, hz)} /></Group>
+        <Badge variant="outline" radius="sm" tt="none" color={active ? 'teal' : 'gray'} c={active ? 'var(--green)' : 'dimmed'} style={{ opacity: active || checking ? 1 : .55 }}>{checking ? 'Checking the mode' : active ? 'Receiving' : 'No signal here'}</Badge>
+        {meet && Math.abs(rig.freq - meet) > 500 && <Button size="xs" variant="subtle" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))}>Go to {mode} spot, {mhz(meet)}</Button>}
+        <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : note}</Text>
+        <Progress value={level * 100} w={90} size="sm" color="teal" aria-label="Sound level" />
+      </Group>
+      {warn && <Alert color="red" icon={<IconAlertTriangle size={18} />} py={6} radius={0}><Group justify="space-between"><Text size="sm">{note}</Text><Anchor component="button" size="sm" onClick={openSettings}>Sound settings</Anchor></Group></Alert>}
+      <div className="fall" role="slider" tabIndex={0} aria-label="Signal to decode, in hertz" aria-valuemin={100} aria-valuemax={2900} aria-valuenow={hz} onKeyDown={keys}
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); pickAt((e.clientX - r.left) / r.width * SPAN); }}>
+        <canvas ref={canvas} width={1024} height={150} />
+        {[500, 1000, 1500, 2000, 2500].map(f => <span key={f} className="hz" style={{ left: pct(f) }}>{f}</span>)}
+        <div className="cursor" style={{ left: pct(hz - width / 2), width: pct(width) }} /><Labels />
+      </div>
+    </section>);
+}

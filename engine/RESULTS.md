@@ -104,3 +104,11 @@ Contestia-8/500  noise  -10.0  errors   0.4%  usable  30/30  perfect  18/30  str
 Contestia-8/500  noise   -8.0  errors   0.0%  usable  30/30  perfect  30/30  stray  0.1  (121x real time)
 Contestia-8/500  noise   -6.0  errors   0.0%  usable  30/30  perfect  30/30  stray  0.0  (124x real time)
 ```
+
+## JTTY and the band scanner, 2026-12-28
+
+`engine/build/jttytest`, S/N in 2500 Hz, 8-frame messages: 12 of 12 complete at 0, -6 and -9 dB; 8 of 12 at -11 dB; 9 of 12 at -13 dB.
+No false messages in 15 minutes of noise. The official WSJT-X sample (260807_134110.wav) reads correctly.
+
+`engine/build/scantest`: names all eight modes correctly at 8 dB, and all but PSK63 (not tried) at -3 dB. Finds 7 of 7 stations on a
+crowded band and ignores a plain carrier. No false signals in 5 minutes of noise. These are computer-made signals without fading.

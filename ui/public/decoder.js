@@ -12,10 +12,12 @@ const feed = x => { engine.HEAPF64.set(x, buffer >> 3); return engine.UTF8ToStri
 function open(o) {
   if (!engine.ccall('rx_open', 'number', ['string', 'number'], [o.mode, o.hz])) return postMessage({ problem: `The engine can't decode ${o.mode}` });
   current = o; was = false;
-  let text = '';
+  let text = '', on = false;
   for (let i = Math.min(filled, Math.round((o.back ?? 30) * RATE)); i > 0;) {
     const from = (end - i + KEEP) % KEEP, n = Math.min(1024, i, KEEP - from);
     text += feed(past.subarray(from, from + n)); i -= n;
+    if (on && !engine._rx_active()) text += '\n';                       // keep separate turns apart
+    on = !!engine._rx_active();
   }
   postMessage({ id: o.id, text, active: !!engine._rx_active() });
 }

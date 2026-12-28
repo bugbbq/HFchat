@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { baseCall, turns, whose } from './calls.js';
+import { baseCall, lastSender, turns, whose } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -40,4 +40,13 @@ test('two stations in one stretch of text are separated', () => {
   assert.deepEqual(turns('CQ CQ de W4XAB k CQ CQ de K1ABC k'), ['CQ CQ de W4XAB k', 'CQ CQ de K1ABC k']);
   assert.deepEqual(turns('de W4XAB hi de W4XA8 k'), ['de W4XAB hi de W4XA8 k']);
   assert.deepEqual(turns('no calls here'), ['no calls here']);
+});
+test('calls without DE, as JTTY sends them', () => {
+  for (const t of ['CQ W4XAB CQ', 'TU W4XAB CQ', 'CQ CQ W4XAB', 'CQ TEST CQ W4XAB CQ']) assert.deepEqual(who(t), ['W4XAB', false, null], t);
+  assert.deepEqual(who('W4XAB 599 001')[0], null); assert.deepEqual(who('W4XAB TU')[0], null);
+  assert.equal(whose('CQ W4XAB', { final: false }).call, null);
+  assert.deepEqual(who('CQ W4XAB DE K7XDE k'), ['K7XDE', false, null]);
+});
+test('label shows whoever signed last', () => {
+  assert.equal(lastSender('CQ de W4XAB k  W4XAB de K7XDE hello'), 'K7XDE'); assert.equal(lastSender('CQ de W4X'), null); assert.equal(lastSender('hi'), null);
 });

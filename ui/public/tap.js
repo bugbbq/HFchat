@@ -11,7 +11,7 @@ registerProcessor('tap', class extends AudioWorkletProcessor {
     super();
     this.past = new Float32Array(TAPS * 2); this.at = 0; this.phase = 0;   // written twice, so any TAPS in a row are contiguous
     this.out = new Float32Array(1024); this.n = 0;
-    this.port.onmessage = e => { this.to = e.data; };
+    this.to = []; this.port.onmessage = e => { this.to = e.data; };
   }
   process([input]) {
     for (const v of input[0] ?? []) {
@@ -22,7 +22,7 @@ registerProcessor('tap', class extends AudioWorkletProcessor {
       let sum = 0;
       for (let i = 0; i < TAPS; i++) sum += fir[i] * this.past[this.at + i];
       this.out[this.n++] = sum;
-      if (this.n === 1024) { this.to?.postMessage(this.out); this.n = 0; }
+      if (this.n === 1024) { for (const p of this.to) p.postMessage(this.out); this.n = 0; }
     }
     return true;
   }

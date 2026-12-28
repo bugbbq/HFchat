@@ -12,7 +12,7 @@ Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. Windo
 - Look: dark navy panels, amber and cyan, monospaced callsigns, in the spirit of OpenHamClock and Graywolf (their looks, not
   their code). A light version too. No green theme.
 - Engine adapted from fldigi's GPL-3.0 modem code; the app would be GPL-3.0 too.
-- Order: PSK31, then Olivia and Contestia (they share one code base), RTTY, THOR, then JTTY.
+- Order: PSK31, Olivia, Contestia and JTTY are done; RTTY and THOR are next.
 
 ## Safety
 Every transmission has a stop control and a time limit. Test receive first, then a dummy load.
@@ -24,19 +24,29 @@ Every transmission has a stop control and a time limit. Test receive first, then
   `engine/build.sh` builds it, `engine/run-bench.sh` measures it, `engine/RESULTS.md` has the numbers.
 - Builds and tests on macOS and Linux. The engine is not tested on Windows.
 - Exchanges text with fldigi 4.2.03 in both directions, over virtual audio cables (`engine/RESULTS.md`).
-- `rig/`: reads frequency and mode from a shared `rigctld`, reconnects by itself, and has no transmit or settings code.
-  Tested on Linux with Hamlib 4.5.5's simulated radio, with and without `--vfo`. Read an FTdx10 correctly on Windows, 2026-12-27.
-- `app/`: the desktop app (Electron, plain JavaScript), receive only. The engine runs inside it as WebAssembly, one build for
-  every system, compiled without transmit code (`engine/build-wasm.sh`). The app opens no sound output and has no network
-  access apart from `rigctld`. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
+- `rig/`: reads frequency and mode from a shared `rigctld`, reconnects by itself, and moves the radio only when the operator picks a
+  band, never while it is transmitting. No transmit code. Tested on Linux with Hamlib's simulated radio, with and without `--vfo`.
+  Reading works with the FTdx10 on Windows, 2026-12-27; tuning it has not been tried on the real radio.
+- `app/`: the desktop app (Electron), receive only. The engine runs inside it as WebAssembly, one build for
+  every system, compiled without transmit code (`engine/build-wasm.sh`). The app opens no sound output and goes online only
+  for logging. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
   first user's PC, 2026-12-28.
 
-- Chats: `app/store.js` keeps every message in `history.db` in the user's app data folder (SQLite). `app/ui/calls.js` decides the
+- Chats: `app/store.js` keeps every message in `history.db` in the user's app data folder (SQLite). `ui/src/calls.js` decides the
   sender from "DE CALLSIGN"; anything unclear goes to Heard with a suggestion, never into a chat. Portable calls (W4XAB/P)
   share the home call's chat. The operator's own signal, heard on the radio's monitor, shows on the right.
 - 2026-12-27: read a real fldigi signal from the FTdx10's own sound path (monitor), on Windows.
 
+- `engine/jtty.h`: our own JTTY receiver, written from the published protocol description. Reads WSJT-X's official sample recording.
+- `engine/scan.h`: finds every signal in the passband, names its mode and reads it, for the waterfall labels. `engine/build/scantest`
+  and `jttytest` check both. Uses about 5% of one core.
+- `ui/`: the window (React and Mantine, built by Vite into `app/ui`). Only the picked signal is saved; labels and Heard are live only.
+- A session is a run of messages on one band and mode with no gap over 30 minutes (`ui/src/sessions.js`). One session is one contact.
+- `app/upload.js`: QRZ and World Radio League. Written from other open programs that use them, and tested against stand-ins only: neither
+  has had a real contact from Ragchew yet. Keys are encrypted by Electron's safeStorage.
+- Calling frequencies are in `ui/src/modes.js`. JTTY's are WSJT-X's preliminary ones. 40m PSK31 is 7.070, as used in the Americas.
+
 ## Next
-1. Try the chats on Windows and on the air.
-2. RTTY and THOR, then JTTY.
+1. Try 0.3.0 on Windows: labels, tuning, and one real contact to QRZ and World Radio League.
+2. RTTY and THOR.
 3. Transmit, only when asked for: stop button, time limit, dummy load first.

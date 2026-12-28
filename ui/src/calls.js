@@ -16,9 +16,14 @@ const same = (a, b) => a === b || near(a, b);
 // Every "[TO] DE FROM". While text is still arriving, a call at the very end may be incomplete, so it waits.
 function signed(text, final) {
   const re = new RegExp(`(?:${START}(${TOKEN})[\\s,.]+|(?:${START}CQ[\\s,.]+)+)?${START}DE\\s+(${TOKEN})${EDGE}`, 'g');
-  return [...text.toUpperCase().matchAll(re)].filter(m => final || m.index + m[0].length < text.length)
-    .map(m => ({ at: m.index, to: baseCall(m[1]), from: baseCall(m[2]) }));
+  // JTTY, and some contest operators, leave out DE when calling: "CQ W4XAB CQ", "TU W4XAB CQ", "CQ W4XAB".
+  const cq = new RegExp(`${START}(?:CQ[\\s,.]+(${TOKEN})${EDGE}(?![\\s,.]+DE\\s)|TU\\s+(${TOKEN})\\s+CQ${EDGE})`, 'g'), all = text.toUpperCase();
+  return [...all.matchAll(re), ...all.matchAll(cq)].filter(m => final || m.index + m[0].length < text.length)
+    .map(m => (m[0].match(/DE\s+\S+$/) ? { at: m.index, to: baseCall(m[1]), from: baseCall(m[2]) } : { at: m.index, to: null, from: baseCall(m[1] ?? m[2]) }))
+    .sort((a, b) => a.at - b.at);
 }
+/** The last station to sign in this text, for labelling a signal. */
+export const lastSender = text => signed(text, false).at(-1)?.from ?? null;
 
 /** Splits text where a second station starts signing, for when one answers before the decoder sees a gap. */
 export function turns(text) {

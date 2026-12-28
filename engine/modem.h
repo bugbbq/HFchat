@@ -4,6 +4,8 @@
 #pragma once
 #include <cmath>
 #include <complex>
+#include <cstring>
+#include <map>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -24,6 +26,8 @@ struct Modem {
   virtual std::string feed(const double* audio, size_t n) = 0;        // newly decoded text
   virtual std::string flush() { return ""; }                          // text still in the pipe
   virtual bool active() const = 0;                                    // is a signal being received?
+  virtual double tuned() const = 0;                                   // where the signal really is, in Hz
+  virtual double sure() const { return active() ? 1 : 0; }            // 1 or more: certain this is the right mode; 0: no sign of it
 };
 
 // Olivia and Contestia share one codec.
@@ -38,14 +42,16 @@ class MfskModem : public Modem {
   // while the junk before the first strong block and after the last one is dropped.
   bool open = false, begun = false; double peak = 0;   // begun: a strong block has been seen
   struct Block { std::string text; double own; bool strong; };
-  std::deque<Block> held;
+  std::deque<Block> held; double proof = 0, offset = 0; const double centre;
   std::string drain() {
     std::string out;
     while (!rx.Blocks.empty()) {
       auto b = rx.Blocks.front(); rx.Blocks.pop_front();
+      if (b.Own >= 5) offset = rx.FrequencyOffset();                   // on noise it wanders
       std::string s; uint8_t c;
       for (size_t i = 0; i < rx.BitsPerSymbol && rx.GetChar(c) > 0; i++) if (c >= 32 || c == '\n' || c == '\r') s += char(c);
       peak = std::max(b.SNR, open ? peak : 0);
+      proof = b.Own >= 5 ? proof + std::min(b.Own, 12.0) / 14 : proof * .5;   // two strong blocks in a row, or three fair ones
       held.push_back({s, b.Own, b.Own >= std::min(4.7, std::max(3.3, 0.6 * peak))});
       if (!open) {
         if (held.size() > 4) held.pop_front();
@@ -68,7 +74,7 @@ class MfskModem : public Modem {
   }
  public:
   double openAt = 4.0;
-  MfskModem(int tones, int bw, double centre, bool contestia) {
+  MfskModem(int tones, int bw, double centre_, bool contestia) : centre(centre_) {
     // fldigi places the two modes' lowest tone slightly differently; match it for interoperability.
     double half = contestia ? bw / 2.0 : bw * (1.0 - 0.5 / tones) / 2.0;
     rx.bContestia = contestia;
@@ -106,7 +112,11 @@ class MfskModem : public Modem {
   }
   std::string flush() override { rx.Flush(); return drain(); }
   bool active() const override { return open; }
+  double tuned() const override { return centre + offset; }
+  double sure() const override { return open ? proof : 0; }
 };
+
+#include "jtty.h"
 
 // BPSK at 31.25 baud (rate 1) or 62.5 baud (rate 2).
 class PskModem : public Modem {
@@ -120,7 +130,7 @@ class PskModem : public Modem {
   std::vector<double> lp, mf;
   std::vector<C> d1, d2; size_t p1 = 0, p2 = 0; int count = 0;
   double sync[kSteps] = {}, clk = 0, quality = 0;
-  C prev{1, 0}, avg = 0; unsigned shreg = 0;
+  C prev{1, 0}, avg = 0; unsigned shreg = 0; double proof = 0;
   std::vector<C> sq; size_t sqn = 0;                   // squared samples for the signal search
   static constexpr double kPull = 16;                  // search this many Hz either side
 
@@ -172,6 +182,8 @@ class PskModem : public Modem {
     shreg = shreg << 1 | unsigned(bit);
     if ((shreg & 3) == 0) {
       int c = psk_varicode_decode(shreg >> 2);
+      // Real text is made of valid letters, mostly common ones. Other signals make few, or endless short ones (t, e, space).
+      if (shreg >> 2) proof = c <= 0 || c > 126 || quality <= squelch ? std::max(0.0, proof - .5) : std::min(3.0, proof + (strchr("te ", c) ? .02 : isalnum(c) || strchr(".,?/-\r\n", c) ? .17 : -.3));
       if (c > 0 && quality > squelch && (c >= 32 || c == '\n' || c == '\r')) held.emplace_back(char(c), symbols);
       shreg = 0;
     }
@@ -227,14 +239,19 @@ class PskModem : public Modem {
     return out;
   }
   bool active() const override { return quality > squelch; }
+  double tuned() const override { return freq; }
+  double sure() const override { return quality > squelch ? proof : 0; }
   std::string flush() override { std::string s; for (auto& h : held) s += h.first; held.clear(); return s; }
 };
 
 inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) {
   int tones, bw;
   if (mode == "PSK31") return std::make_unique<PskModem>(centre, 1);
+  if (mode == "JTTY") return std::make_unique<JttyModem>(centre);
   if (mode == "PSK63") return std::make_unique<PskModem>(centre, 2);
   if (sscanf(mode.c_str(), "Olivia-%d/%d", &tones, &bw) == 2) return std::make_unique<MfskModem>(tones, bw, centre, false);
   if (sscanf(mode.c_str(), "Contestia-%d/%d", &tones, &bw) == 2) return std::make_unique<MfskModem>(tones, bw, centre, true);
   throw std::runtime_error("unknown mode " + mode);
 }
+
+#include "scan.h"

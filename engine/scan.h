@@ -1,0 +1,164 @@
+// Finds the signals in the whole passband, works out which mode each one is, and reads it.
+// Included at the end of modem.h.
+#pragma once
+#include <map>
+
+/** One signal on the waterfall. `fresh` is text not yet collected. */
+struct Signal { int id; std::string mode; double hz; bool on; double last; std::string fresh; bool changed; };
+
+class Scanner {
+  static constexpr int kFft = 2048, kKeep = 160000, kBins = 768;       // 20 s of sound; up to 3000 Hz
+  static constexpr double kBin = kRate / kFft;
+  struct Trial { std::string mode; double hz, width; std::unique_ptr<Modem> rx; double since; int spot; Signal* sig; double heard; std::string text; };
+  struct Spot { double hz, until; bool wide; };
+  std::vector<double> ring = std::vector<double>(kKeep), power = std::vector<double>(kBins), slow = power, base = power;
+  long total = 0; int ids = 0, spots = 0;
+  std::vector<Trial> trials; std::vector<Spot> tried; std::map<int, Signal*> jt;
+  jtty::Band band;
+  double settle = 0;
+  double now() const { return total / kRate; }
+
+  static double width(const std::string& m) { return m == "PSK31" ? 40 : m == "PSK63" ? 80 : m == "JTTY" ? 125 : m.find("500") != std::string::npos ? 500 : 250; }
+  static bool wide(const std::string& m) { return width(m) > 200; }
+  void replay(Modem& m, double seconds, std::string& text) {
+    long n = std::min<long>({long(seconds * kRate), total, kKeep}); std::vector<double> x(n);
+    for (long i = 0; i < n; i++) x[i] = ring[(total - n + i) % kKeep];
+    for (long i = 0; i < n; i += 1024) text += m.feed(&x[i], size_t(std::min<long>(1024, n - i)));
+  }
+  void look() {
+    std::vector<jtty::C> z(kFft);
+    for (int i = 0; i < kFft; i++) z[i] = ring[(total - kFft + i) % kKeep] * (.5 - .5 * std::cos(kTwoPi * i / kFft));
+    jtty::fft(z.data(), kFft);
+    for (int i = 0; i < kBins; i++) { double p = std::norm(z[i]); power[i] += (p - power[i]) * .25; slow[i] += (p - slow[i]) * .06; }
+  }
+  bool taken(double lo, double hi) const {
+    for (auto& s : signals) if (now() - s->last < 12 && s->hz + width(s->mode) / 2 > lo && s->hz - width(s->mode) / 2 < hi) return true;
+    return false;
+  }
+  void start(const std::string& mode, double hz, int spot, double history) {
+    trials.push_back({mode, hz, width(mode), makeModem(mode, hz), now(), spot, nullptr, now(), ""});
+    Trial& t = trials.back(); replay(*t.rx, history, t.text);
+  }
+  void propose() {
+    // When the whole band jumps at once (sound starting, a change of gain), that is noise: learn its level afresh.
+    auto middle = [](const std::vector<double>& p) { std::vector<double> v(p.begin() + 52, p.end() - 20); std::nth_element(v.begin(), v.begin() + long(v.size() / 2), v.end()); return v[v.size() / 2]; };
+    if (middle(power) > 2.5 * middle(slow) + 1e-9) { slow = power; tried.clear(); settle = now() + .7; }
+    if (now() < settle) return;
+    // The local noise level: the quieter part of what is within 400 Hz.
+    for (int i = 0; i < kBins; i += 16) {
+      int a = std::max(26, i - 100), b = std::min(kBins - 1, i + 100); if (b <= a) continue;
+      std::vector<double> v(slow.begin() + a, slow.begin() + b); std::nth_element(v.begin(), v.begin() + long(v.size() / 4), v.end());
+      for (int j = i; j < std::min(kBins, i + 16); j++) base[j] = v[v.size() / 4] * 1.12 + 1e-12;
+    }
+    int narrow = 0, broad = 0; std::vector<int> open;
+    for (auto& t : trials) if (!t.sig && std::find(open.begin(), open.end(), t.spot) == open.end()) { open.push_back(t.spot); wide(t.mode) ? broad++ : narrow++; }
+    tried.erase(std::remove_if(tried.begin(), tried.end(), [&](const Spot& s) { return s.until < now(); }), tried.end());
+    auto recent = [&](double hz, bool w, double near) { for (auto& s : tried) if (s.wide == w && std::fabs(s.hz - hz) < near) return true; return false; };
+    struct Peak { double level, hz; };
+    auto pick = [&](int half, int step, double need, const std::vector<double>& from) {
+      std::vector<Peak> out;
+      for (int c = std::max(half, 52); c < kBins - half; c += step) {
+        double e = 0, at = 0; for (int i = c - half; i <= c + half; i++) { double p = from[i] / base[i]; e += p; at += std::max(0.0, p - 1) * i; }
+        double excess = 0; for (int i = c - half; i <= c + half; i++) excess += std::max(0.0, from[i] / base[i] - 1);
+        double level = e / (2 * half + 1);
+        if (half > 8) {                                                // a wide mode fills its whole width; a few narrow signals do not
+          std::vector<double> v; for (int i = c - half; i <= c + half; i++) v.push_back(from[i] / base[i]);
+          std::nth_element(v.begin(), v.begin() + half / 2, v.end()); level = v[half / 2];
+        }
+        if (level > need) out.push_back({level, (excess > 0 ? at / excess : c) * kBin});
+      }
+      std::sort(out.begin(), out.end(), [](const Peak& a, const Peak& b) { return a.level > b.level; });
+      return out;
+    };
+    for (const Peak& p : pick(4, 2, 3.2, power)) {
+      if (narrow >= 8) break;
+      if (recent(p.hz, false, 40) || taken(p.hz - 10, p.hz + 10)) continue;
+      // The edges of a strong signal look like weaker copies of it on either side.
+      int at = int(p.hz / kBin); double here = 0; bool edge = false; for (int i = std::max(0, at - 4); i <= std::min(kBins - 1, at + 4); i++) here = std::max(here, power[i]);
+      for (int i = std::max(0, at - 32); i <= std::min(kBins - 1, at + 32); i++) edge |= std::abs(i - at) > 5 && power[i] > here * (std::abs(i - at) < 12 ? 4 : 30);
+      if (edge) continue;
+      ++spots; start("PSK31", p.hz, spots, 3);
+      // An idling PSK63 signal is two steady tones, so the peak may be either edge of it.
+      for (double off : {0., -31.25, 31.25}) start("PSK63", p.hz + off, spots, 3);
+      tried.push_back({p.hz, now() + 9, false}); narrow++;
+    }
+    if (now() > 6) for (const Peak& p : pick(31, 8, 1.2, slow)) {
+      if (broad >= 4) break;
+      if (recent(p.hz, true, 130) || taken(p.hz - 60, p.hz + 60)) continue;
+      ++spots; for (const char* m : {"Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500"}) start(m, p.hz, spots, 12);
+      tried.push_back({p.hz, now() + 20, true}); broad++;
+    }
+  }
+  Signal* claim(const std::string& mode, double hz) {
+    for (auto& s : signals) if (s->mode == mode && std::fabs(s->hz - hz) < std::max(12.0, width(mode) / 8) && now() - s->last < 90) { s->hz = hz; return s.get(); }
+    signals.push_back(std::make_unique<Signal>(Signal{++ids, mode, hz, true, now(), "", true}));
+    return signals.back().get();
+  }
+  static std::string clean(std::string s) { for (char& c : s) if ((unsigned char)c < 32) c = ' '; return s; }
+  void judge() {
+    std::vector<int> over;
+    for (auto& t : trials) {
+      if (t.sig || t.rx->sure() < 1) continue;
+      bool best = true; for (auto& o : trials) if (o.spot == t.spot && o.rx->sure() > t.rx->sure()) best = false;
+      if (!best || std::find(over.begin(), over.end(), t.spot) != over.end()) continue;
+      double hz = t.rx->tuned();
+      // A receiver beside a strong PSK signal can read it too, but there one half of the passband is far stronger.
+      if (!wide(t.mode)) {
+        int c = int(std::lround(hz / kBin)), n = int(t.width / 2 / kBin); double left = 0, right = 0;
+        for (int i = 1; i <= n; i++) { left += power[std::max(0, c - i)]; right += power[std::min(kBins - 1, c + i)]; }
+        if (std::max(left, right) > 8 * std::min(left, right)) continue;
+      }
+      over.push_back(t.spot);
+      if (taken(hz - t.width / 4, hz + t.width / 4)) continue;         // another trial has this one already
+      t.sig = claim(t.mode, hz); t.sig->fresh += clean(t.text); t.sig->changed = true; t.heard = now();
+    }
+    for (auto& t : trials) if (t.sig) {
+      bool on = t.rx->active(); if (on) { t.heard = t.sig->last = now(); if (std::fabs(t.sig->hz - t.rx->tuned()) > 3) { t.sig->hz = t.rx->tuned(); t.sig->changed = true; } }
+      bool show = now() - t.heard < 2; if (show != t.sig->on) { t.sig->on = show; t.sig->changed = true; }
+    }
+    trials.erase(std::remove_if(trials.begin(), trials.end(), [&](const Trial& t) {
+      if (t.sig) return now() - t.heard > 25;
+      return std::find(over.begin(), over.end(), t.spot) != over.end() || now() - t.since > (wide(t.mode) ? 14 : 5);
+    }), trials.end());
+    signals.erase(std::remove_if(signals.begin(), signals.end(), [&](const std::unique_ptr<Signal>& s) {
+      for (auto& t : trials) if (t.sig == s.get()) return false;
+      for (auto& j : jt) if (j.second == s.get()) return false;
+      return !s->changed && now() - s->last > 90;
+    }), signals.end());
+  }
+  void jttyText() {
+    static thread_local std::map<int, size_t> shown;
+    if (!band.changed) return;
+    for (auto& m : band.messages) {
+      Signal*& s = jt[m.id]; if (!s) { s = claim("JTTY", m.hz); s->fresh += ' '; shown[m.id] = 0; }
+      if (m.text.size() > shown[m.id]) { s->fresh += m.text.substr(shown[m.id]); shown[m.id] = m.text.size(); }
+      s->on = m.open; s->last = now(); s->changed = true; if (!m.open) { s->fresh += ' '; jt.erase(m.id); shown.erase(m.id); }
+    }
+    band.tidy();
+  }
+ public:
+  std::vector<std::unique_ptr<Signal>> signals;
+  void feed(const double* x, size_t n) {
+    for (size_t i = 0; i < n; i++) ring[(total + long(i)) % kKeep] = x[i];
+    long before = total; total += long(n);
+    band.feed(x, n); jttyText();
+    for (auto& t : trials) { std::string s = t.rx->feed(x, n); if (t.sig) { if (!s.empty()) { t.sig->fresh += clean(s); t.sig->changed = true; } } else t.text += s; }
+    if (total >= kFft && total / 1024 != before / 1024) look();
+    if (total / 4000 != before / 4000) { judge(); if (now() > 1.5) propose(); }
+  }
+  /** Which mode is at this spot, going by the last 20 seconds? "" if nothing is recognised. Moves hz onto the signal. */
+  std::string identify(double& hz) {
+    const Signal* near = nullptr;
+    for (auto& s : signals) if (std::fabs(s->hz - hz) < std::max(20.0, width(s->mode) / 2) && (!near || std::fabs(s->hz - hz) < std::fabs(near->hz - hz))) near = s.get();
+    if (near) { hz = near->hz; return near->mode; }
+    std::string best; double top = 1, at = hz;
+    for (const char* m : {"PSK31", "PSK63", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500"}) {
+      auto rx = makeModem(m, hz); long n = std::min<long>(total, kKeep); std::vector<double> buf(1024); double peak = 0, tuned = hz;
+      for (long i = 0; i + 1024 <= n; i += 1024) { for (int j = 0; j < 1024; j++) buf[j] = ring[(total - n + i + j) % kKeep]; rx->feed(buf.data(), 1024); if (rx->sure() > peak) { peak = rx->sure(); tuned = rx->tuned(); } }
+      if (peak > top) { top = peak; best = m; at = tuned; }
+    }
+    if (!best.empty()) hz = at;
+    return best;
+  }
+  size_t trying() const { return trials.size(); }
+};

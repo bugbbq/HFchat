@@ -1,0 +1,45 @@
+import { Button, Divider, Group, Modal, PasswordInput, SegmentedControl, Select, Stack, Tabs, Text, TextInput } from '@mantine/core';
+import { useEffect, useState } from 'react';
+import { SITES } from './LogContact.jsx';
+import { baseCall } from './calls.js';
+import { refresh } from './messages.js';
+import { fail, good } from './notes.jsx';
+import { PRACTICE, listen, rx } from './receiver.js';
+import { ask, settings, useStore } from './store.js';
+
+const HELP = {
+  qrz: 'On qrz.com, open your logbook, then its Settings, and copy the API key. QRZ asks for an XML subscription or higher to use it.',
+  wrl: 'On worldradioleague.com, open Integrations, then Developer API, and generate a key. It is shown only once. Contacts go to your default logbook there.',
+};
+function Key({ site, saved, changed }) {
+  const [v, set] = useState(''), [busy, wait] = useState(false), name = SITES[site];
+  const put = async value => { wait(true); try { await ask('setKey', site, value); set(''); good(value ? `${name} accepted the key` : `${name} key removed`); } catch (e) { fail("The key wasn't saved")(e); } wait(false); changed(); };
+  return <form onSubmit={e => { e.preventDefault(); put(v); }}><Group align="flex-end" gap="xs" wrap="nowrap"><PasswordInput flex={1} label={`${name} API key`} description={HELP[site]} placeholder={saved ? 'A key is saved. Enter a new one to replace it.' : 'Paste the key'} value={v} onChange={e => set(e.currentTarget.value)} autoComplete="off" />
+    <Button type="submit" disabled={!v.trim()} loading={busy}>Check and save</Button>{saved && <Button variant="default" onClick={() => put('')}>Remove</Button>}</Group></form>;
+}
+function Station() {
+  const s = useStore(settings, x => x), [call, setCall] = useState(s.call), [grid, setGrid] = useState(s.grid);
+  const badCall = call.trim() && !baseCall(call), badGrid = grid.trim() && !/^[A-R]{2}\d{2}([A-X]{2})?$/i.test(grid.trim());
+  return <Stack><TextInput label="Your callsign" description="Lets Ragchew spot people calling you, and tell your own signal from theirs." placeholder="Such as W4XAB" maxLength={16} spellCheck={false} data-autofocus value={call} error={badCall ? "That doesn't look like a callsign" : null}
+      onChange={e => { const v = e.currentTarget.value.toUpperCase(); setCall(v); if (!v.trim() || baseCall(v)) { settings.set({ call: baseCall(v) ?? '' }); refresh(); } }} />
+    <TextInput label="Your grid square" description="Optional. Goes with the contacts you log." placeholder="Such as EM73" maxLength={6} value={grid} error={badGrid ? 'Such as EM73 or EM73AB' : null} onChange={e => { const v = e.currentTarget.value.toUpperCase(); setGrid(v); if (!v.trim() || /^[A-R]{2}\d{2}([A-X]{2})?$/.test(v.trim())) settings.set({ grid: v.trim() }); }} />
+    <div><Text size="sm" fw={500} mb={4}>Look</Text><SegmentedControl data={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} value={s.look} onChange={look => settings.set({ look })} /></div></Stack>;
+}
+function Radio() {
+  const s = useStore(settings, x => x), { inputs, source, note, warn } = useStore(rx, x => x), [host, setHost] = useState(s.host), [port, setPort] = useState(s.port), rig = useStore(rx, x => x.rig);
+  const data = [{ group: 'Sound inputs', items: inputs.map(d => ({ value: d.id, label: d.label })) }, { group: 'Practice recordings', items: Object.entries(PRACTICE).map(([value, [, label]]) => ({ value, label: `Practice: ${label}` })) }];
+  const okPort = /^\d{1,5}$/.test(port) && port > 0 && port < 65536;
+  return <Stack><Select label="Sound from the radio" description="On the FTdx10 this is usually called USB Audio CODEC." placeholder="Choose a sound input" data={data} value={source || null} allowDeselect={false} onChange={v => listen(v)} />
+    <Text size="sm" c={warn ? 'red' : 'dimmed'} role="status" mt={-8}>{note}</Text><Divider />
+    <form onSubmit={e => { e.preventDefault(); if (host.trim() && okPort) { settings.set({ host: host.trim(), port }); radio.connect(host.trim(), port); } }}><Group align="flex-end" gap="xs" wrap="nowrap"><TextInput flex={2} label="rigctld address" value={host} spellCheck={false} onChange={e => setHost(e.currentTarget.value)} /><TextInput flex={1} label="Port" inputMode="numeric" value={port} onChange={e => setPort(e.currentTarget.value.trim())} /><Button type="submit" variant="default" disabled={!host.trim() || !okPort}>Connect</Button></Group></form>
+    <Text size="sm" c="dimmed" mt={-8}>{rig.status === 'connected' ? 'Connected to the radio.' : rig.message} Ragchew shares rigctld with your other apps. It moves the radio only when you pick a band, and never transmits.</Text></Stack>;
+}
+function Logging() {
+  const [keys, set] = useState({}), load = () => ask('keys').then(set); useEffect(() => { load(); }, []);
+  return <Stack>{Object.keys(SITES).map(s => <Key key={s} site={s} saved={keys[s]} changed={load} />)}<Text size="sm" c="dimmed">Every contact is saved on this computer first. Ragchew goes online only to check a key and to send the contacts you choose. Keys are stored encrypted.</Text></Stack>;
+}
+export function Settings({ tab, close }) {
+  const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);
+  return <Modal opened={!!tab} onClose={close} title="Settings" size="lg" centered><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab></Tabs.List>
+    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Modal>;
+}

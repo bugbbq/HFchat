@@ -6,16 +6,25 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "electron .",
-    "package": "node app/package.js",
+    "build": "vite build ui",
+    "start": "vite build ui && electron .",
+    "package": "vite build ui && node app/package.js",
     "rig": "node rig/watch.js",
-    "test": "node --test rig/rig.test.js app/engine.test.js app/store.test.js app/ui/calls.test.js"
+    "test": "node --test rig/rig.test.js app/engine.test.js app/store.test.js app/upload.test.js ui/src/calls.test.js ui/src/sessions.test.js"
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Casual chat for amateur radio digital modes",
   "main": "app/main.js",
   "devDependencies": {
     "@electron/packager": "^20.3.1",
-    "electron": "^45.8.2"
+    "@mantine/core": "^9.9.2",
+    "@mantine/hooks": "^9.9.2",
+    "@mantine/notifications": "^9.9.2",
+    "@tabler/icons-react": "^3.62.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
   }
 }

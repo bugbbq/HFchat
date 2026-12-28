@@ -1,0 +1,51 @@
+import { Alert, Anchor, Button, Checkbox, Group, Modal, Select, SimpleGrid, TextInput, Textarea } from '@mantine/core';
+import { useEffect, useState } from 'react';
+import { baseCall } from './calls.js';
+import { refresh } from './messages.js';
+import { BANDS, MODES } from './modes.js';
+import { fail, good } from './notes.jsx';
+import { details } from './sessions.js';
+import { ask, settings, useStore } from './store.js';
+
+export const SITES = { qrz: 'QRZ', wrl: 'World Radio League' };
+const stamp = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
+const read = s => (/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.trim()) ? Date.parse(`${s.trim().replace(' ', 'T')}:00Z`) : NaN);
+/** Sends a saved contact and says how it went. */
+export async function send(c, sites) {
+  for (const s of sites) { const r = await ask('upload', c.id, s); r === 'sent' ? good(`${c.call} is in your ${SITES[s]} log`) : fail(`${SITES[s]} doesn't have this contact yet`)({ message: `${r} It's safe in your Ragchew log, where you can try again.` }); }
+  refresh();
+}
+export function LogContact({ session, call, close, openSettings }) {
+  const mine = useStore(settings, s => s.call), grid = useStore(settings, s => s.grid), [f, set] = useState(null), [keys, setKeys] = useState({}), [to, setTo] = useState({}), [errors, setErrors] = useState({}), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!session) return;
+    set({ call, on: stamp(session.start), off: stamp(session.end), band: session.band ?? '', freq: session.freq ? (session.freq / 1e6).toFixed(6) : '', mode: session.mode, qth: '', notes: '', ...details(session.messages) });
+    setErrors({}); setBusy(false); ask('keys').then(k => { setKeys(k); setTo(k); });
+  }, [session]);
+  const field = (k, label, more) => ({ label, value: f[k], error: errors[k], onChange: e => { const v = e?.currentTarget ? e.currentTarget.value : e; set({ ...f, [k]: v ?? '' }); setErrors({ ...errors, [k]: undefined }); }, ...more });
+  async function save(e) {
+    e.preventDefault();
+    // Times are shown to the minute; an untouched one keeps its seconds.
+    const on = f.on === stamp(session.start) ? session.start : read(f.on), off = f.off === stamp(session.end) ? session.end : read(f.off), mhz = Number(f.freq), bad = {};
+    if (!baseCall(f.call)) bad.call = 'Enter a callsign';
+    if (!Number.isFinite(on)) bad.on = 'Such as 2026-12-28 01:49'; if (!Number.isFinite(off)) bad.off = 'Such as 2026-12-28 01:49'; else if (off < on) bad.off = 'This is before the start';
+    if (!f.band) bad.band = 'Choose the band'; if (f.freq && !(mhz > 1 && mhz < 500)) bad.freq = 'In MHz, such as 7.0715';
+    if (f.grid && !/^[A-R]{2}\d{2}([A-X]{2})?$/i.test(f.grid)) bad.grid = 'Such as EM73';
+    setErrors(bad); if (Object.keys(bad).length) return;
+    setBusy(true);
+    try {
+      const c = await ask('log', { call: f.call.trim().toUpperCase(), t_on: on, t_off: off, freq: f.freq ? Math.round(mhz * 1e6) : null, band: f.band, mode: f.mode, rst_sent: f.rst_sent, rst_rcvd: f.rst_rcvd, name: f.name, qth: f.qth, grid: f.grid.toUpperCase(), notes: f.notes, my_call: mine, my_grid: grid });
+      good(`Contact with ${c.call} saved in your log`); close(); refresh(); await send(c, Object.keys(SITES).filter(s => keys[s] && to[s]));
+    } catch (e) { fail("The contact wasn't logged")(e); setBusy(false); }
+  }
+  return (
+    <Modal opened={!!session} onClose={close} title="Log contact" size="lg" centered>{f && <form onSubmit={save}>
+      {!mine && <Alert color="amber" mb="md">Set your callsign first, so the log knows who made the contact. <Anchor component="button" type="button" size="sm" onClick={() => { close(); openSettings('station'); }}>Open settings</Anchor></Alert>}
+      <SimpleGrid cols={3} spacing="sm"><TextInput {...field('call', 'Callsign')} /><TextInput {...field('on', 'Start, UTC')} /><TextInput {...field('off', 'End, UTC')} />
+        <Select {...field('band', 'Band', { data: BANDS, allowDeselect: false })} /><TextInput {...field('freq', 'Frequency, MHz')} /><Select {...field('mode', 'Mode', { data: Object.keys(MODES), allowDeselect: false })} />
+        <TextInput {...field('rst_sent', 'Report you sent', { placeholder: 'Such as 599', maxLength: 10 })} /><TextInput {...field('rst_rcvd', 'Report you got', { placeholder: 'Such as 599', maxLength: 10 })} /><TextInput {...field('grid', 'Their grid square', { maxLength: 6 })} /></SimpleGrid>
+      <SimpleGrid cols={2} spacing="sm" mt="sm"><TextInput {...field('name', 'Their name', { maxLength: 100 })} /><TextInput {...field('qth', 'Their town', { maxLength: 100 })} /></SimpleGrid>
+      <Textarea {...field('notes', 'Notes', { mt: 'sm', autosize: true, minRows: 2, maxLength: 2000 })} />
+      <Group mt="md" gap="lg">{Object.entries(SITES).map(([s, name]) => <Checkbox key={s} label={keys[s] ? `Send to ${name}` : `${name}: not set up`} disabled={!keys[s]} checked={!!(keys[s] && to[s])} onChange={e => setTo({ ...to, [s]: e.currentTarget.checked })} />)}</Group>
+      <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit" disabled={!mine} loading={busy}>Save contact</Button></Group></form>}</Modal>);
+}

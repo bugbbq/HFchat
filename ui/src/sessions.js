@@ -1,0 +1,30 @@
+// Groups a chat into sessions, the way a phone puts a date between conversations: a new one starts after half an
+// hour's silence, or when the band or mode changes. One session is one contact to log.
+export const GAP = 30 * 60 * 1000;
+
+export function sessions(messages) {
+  const out = [];
+  for (const m of messages) {
+    const s = out.at(-1);
+    if (s && m.t - s.end < GAP && s.band === m.band && s.mode === m.mode) { s.messages.push(m); s.end = m.t; s.freq ??= m.freq; }
+    else out.push({ id: m.id, start: m.t, end: m.t, band: m.band, mode: m.mode, freq: m.freq, messages: [m] });
+  }
+  return out;
+}
+/** The logged contact that covers a session, if there is one. */
+export const loggedAs = (s, contacts) => contacts.find(c => c.band === s.band && c.mode === s.mode && c.t_on <= s.end + 60000 && c.t_off >= s.start - 60000) ?? null;
+
+export function when(t, now = Date.now()) {
+  const d = new Date(t), n = new Date(now), y = new Date(now); y.setDate(y.getDate() - 1);
+  const same = o => d.toDateString() === o.toDateString();
+  return { day: same(n) ? 'Today' : same(y) ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' }),
+    time: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) };
+}
+/** What the messages themselves say about the contact. Only a starting point: the operator checks it before saving. */
+export function details(messages) {
+  const theirs = messages.filter(m => !m.me).map(m => m.text).join(' '), mine = messages.filter(m => m.me).map(m => m.text).join(' ');
+  const rst = s => s.match(/\b(?:RST|RSQ|UR|YOUR|YOU ARE|REPORT)\b[\s:,=]*(?:RST|RSQ|IS|ARE)?[\s:,=]*([1-5][1-9N][1-9N])\b/i)?.[1].toUpperCase().replaceAll('N', '9') ?? '';
+  const name = theirs.match(/\b(?:my name is|name is|name hr is|name hr|name:|name|op is|op:)\s+([A-Za-z][a-z]{1,14}|[A-Z]{2,15})\b/i)?.[1] ?? '';
+  const grid = theirs.match(/\b(?:grid|loc|locator|qra)\b[\s:]*(?:is|sq|square)?[\s:]*([A-R]{2}\d{2}(?:[A-X]{2})?)\b/i)?.[1].toUpperCase() ?? '';
+  return { rst_rcvd: rst(theirs), rst_sent: rst(mine), name: /^(is|hr|here|de)$/i.test(name) ? '' : name && name[0].toUpperCase() + name.slice(1).toLowerCase(), grid };
+}

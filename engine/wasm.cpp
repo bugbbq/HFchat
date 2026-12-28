@@ -6,6 +6,7 @@
 static std::unique_ptr<Modem> modem;
 static std::string text;
 static double samples[4096];
+static std::unique_ptr<Scanner> scanner;
 extern "C" {
 int rx_open(const char* mode, double centre) {
   modem.reset();
@@ -15,4 +16,21 @@ int rx_open(const char* mode, double centre) {
 double* rx_buffer() { return samples; }                 // room for 4096 samples
 const char* rx_feed(int n) { text = modem && n > 0 && n <= 4096 ? modem->feed(samples, n) : ""; return text.c_str(); }
 int rx_active() { return modem && modem->active(); }    // is a signal being received?
+// The whole-band scanner. scan_feed returns a line for each signal that changed: id, mode, Hz, on the air now?, new text.
+void scan_start() { scanner = std::make_unique<Scanner>(); }
+const char* scan_feed(int n) {
+  text.clear();
+  if (!scanner || n <= 0 || n > 4096) return "";
+  scanner->feed(samples, n);
+  for (auto& s : scanner->signals) if (s->changed) {
+    text += std::to_string(s->id) + '\t' + s->mode + '\t' + std::to_string(int(std::lround(s->hz))) + '\t' + (s->on ? '1' : '0') + '\t' + s->fresh + '\n';
+    s->fresh.clear(); s->changed = false;
+  }
+  return text.c_str();
+}
+const char* scan_identify(double hz) {                  // "mode\tHz", or "" if nothing is recognised there
+  std::string m = scanner ? scanner->identify(hz) : "";
+  text = m.empty() ? "" : m + '\t' + std::to_string(int(std::lround(hz)));
+  return text.c_str();
+}
 }

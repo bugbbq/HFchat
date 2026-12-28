@@ -10,6 +10,8 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, t INTEGER NOT NULL, call TEXT, me INTEGER NOT NULL DEFAULT 0,
         text TEXT NOT NULL, guess TEXT, unread INTEGER NOT NULL DEFAULT 0, freq INTEGER, band TEXT, mode TEXT, hz REAL) STRICT;
+      CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, call TEXT NOT NULL, t_on INTEGER NOT NULL, t_off INTEGER NOT NULL, freq INTEGER, band TEXT, mode TEXT NOT NULL,
+        rst_sent TEXT, rst_rcvd TEXT, name TEXT, qth TEXT, grid TEXT, notes TEXT, my_call TEXT NOT NULL, my_grid TEXT, qrz TEXT, wrl TEXT) STRICT;
       CREATE INDEX IF NOT EXISTS by_call ON messages (call, t); CREATE INDEX IF NOT EXISTS by_time ON messages (t);`);
     const q = sql => this.db.prepare(sql);
     this.q = {
@@ -26,6 +28,11 @@ export class Store {
       remove: q('DELETE FROM messages WHERE id = ?'),
       removeChat: q('DELETE FROM messages WHERE call = ?'),
       removeUnsorted: q('DELETE FROM messages WHERE call IS NULL'),
+      log: q(`INSERT INTO contacts (call, t_on, t_off, freq, band, mode, rst_sent, rst_rcvd, name, qth, grid, notes, my_call, my_grid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      contacts: q('SELECT * FROM contacts ORDER BY t_on DESC'),
+      contact: q('SELECT * FROM contacts WHERE id = ?'),
+      removeContact: q('DELETE FROM contacts WHERE id = ?'),
+      qrz: q('UPDATE contacts SET qrz = ? WHERE id = ?'), wrl: q('UPDATE contacts SET wrl = ? WHERE id = ?'),
     };
   }
   save(m) {
@@ -42,5 +49,18 @@ export class Store {
   remove(id) { this.q.remove.run(text(id, 64)); }
   removeChat(call) { this.q.removeChat.run(text(call, 16)); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
   removeUnsorted() { this.q.removeUnsorted.run(); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
+  /** Saves a contact and returns it. qrz and wrl are null until sent, then 'sent' or the reason it failed. */
+  log(c) {
+    for (const k of ['call', 'mode', 'my_call']) if (!text(c[k], 16)?.trim()) throw new Error(`The contact has no ${k === 'my_call' ? 'callsign for you' : k === 'call' ? 'callsign' : 'mode'}`);
+    if (!Number.isFinite(c.t_on) || !Number.isFinite(c.t_off) || c.t_off < c.t_on) throw new Error('The contact ends before it starts');
+    const opt = (k, max) => text(c[k], max)?.trim() || null;
+    const { lastInsertRowid: id } = this.q.log.run(opt('call', 16), Math.round(c.t_on), Math.round(c.t_off), number(c.freq) === null ? null : Math.round(c.freq), opt('band', 16), opt('mode', 32),
+      opt('rst_sent', 10), opt('rst_rcvd', 10), opt('name', 100), opt('qth', 100), opt('grid', 8), opt('notes', 2000), opt('my_call', 16), opt('my_grid', 8));
+    return this.contact(Number(id));
+  }
+  contacts() { return this.q.contacts.all(); }
+  contact(id) { return this.q.contact.get(Number(id)); }
+  removeContact(id) { this.q.removeContact.run(Number(id)); }
+  uploaded(id, service, result) { this.q[service === 'qrz' ? 'qrz' : 'wrl'].run(text(result, 300), Number(id)); }
   close() { this.db.close(); }
 }
