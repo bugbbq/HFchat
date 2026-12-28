@@ -1,0 +1,5 @@
+# Same line endings in the repository on Mac, Windows and Linux
+* text=auto
+*.sh text eol=lf
+*.wav binary
+*.png binary

@@ -1,0 +1,19 @@
+# System files
+.DS_Store
+Thumbs.db
+
+# Build output
+build/
+dist/
+node_modules/
+*.o
+*.obj
+*.dSYM/
+
+# Secrets and local settings
+.env
+.env.*
+.claude/settings.local.json
+
+# Logs
+*.log
