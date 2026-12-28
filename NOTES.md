@@ -25,10 +25,10 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - Builds and tests on macOS and Linux. The engine is not tested on Windows.
 - Exchanges text with fldigi 4.2.03 in both directions, over virtual audio cables (`engine/RESULTS.md`).
 - `rig/`: reads frequency and mode from a shared `rigctld`, reconnects by itself, and moves the radio only when the operator picks a
-  band, never while it is transmitting. No transmit code. Tested on Linux with Hamlib's simulated radio, with and without `--vfo`.
+  band, never while it is transmitting. Tested on Linux with Hamlib's simulated radio, with and without `--vfo`.
   Reading works with the FTdx10 on Windows, 2026-12-27; tuning it has not been tried on the real radio.
-- `app/`: the desktop app (Electron), receive only. The engine runs inside it as WebAssembly, one build for
-  every system, compiled without transmit code (`engine/build-wasm.sh`). The app opens no sound output and goes online only
+- `app/`: the desktop app (Electron), the window. The engine runs inside it as WebAssembly, one build for
+  every system, compiled without transmit code (`engine/build-wasm.sh`). It goes online only
   for logging. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
   first user's PC, 2026-12-28.
 
@@ -48,7 +48,14 @@ Every transmission has a stop control and a time limit. Test receive first, then
   locked ones left out). The default is in Settings; it can be changed for one contact. Nothing is sent until one is chosen.
 - Calling frequencies are in `ui/src/modes.js`. JTTY's are WSJT-X's preliminary ones. 40m PSK31 is 7.070, as used in the Americas.
 
+- Transmit (0.5.0). `rig/ptt.js` runs as a separate program with its own `rigctld` connection and always releases the radio: on Stop,
+  at the message's length plus 4 s, 3 s after Ragchew stops responding, when Ragchew is gone, or when the connection drops (it
+  reconnects to do so and keeps trying). `app/transmit.js` starts it, and starts another to release the radio if it dies.
+  `ui/src/transmit.js` makes the whole message into sound before keying. `engine/wasm-tx.cpp` is a separate module from the receiver.
+  Off until turned on in Settings. JTTY is receive only: its encoder has been checked only against our own receiver.
+  Tested with Hamlib's simulated radio and virtual sound cables on Linux. NOT yet tried on Windows or on the FTdx10.
+
 ## Next
-1. Try 0.4.0 on Windows: labels, tuning, and one real contact to QRZ and World Radio League.
-2. RTTY and THOR.
-3. Transmit, only when asked for: stop button, time limit, dummy load first.
+1. Send with 0.5.0 into a dummy load from Windows, with the FTdx10; then a first real contact.
+2. JTTY transmit, checked against WSJT-X. RTTY and THOR.
+3. A Windows installer.

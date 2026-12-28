@@ -2,6 +2,7 @@ import { ActionIcon, Anchor, Badge, Button, Divider, Group, Modal, Text, TextInp
 import { IconArrowForwardUp, IconCheck, IconTrash } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Band } from './App.jsx';
+import { Composer } from './Composer.jsx';
 import { LogContact } from './LogContact.jsx';
 import { baseCall } from './calls.js';
 import { HEARD, chat, clearUnsorted, discard, move, open, removeChat } from './messages.js';
@@ -53,7 +54,7 @@ export function Thread({ openSettings }) {
         {groups.map(s => <div className="session" key={s.id}><Break s={s} call={!all && s.messages.some(m => m.call === view) ? view : null} log={log} />{s.messages.map(m => <Bubble key={m.id} m={m} live={m === extra} heard={all} />)}</div>)}
         {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all ? 'Nothing from this station is saved yet.' : listening ? 'Nothing decoded yet. Click a station on the waterfall or in the Heard list.' : "Choose your radio's sound input in Settings, or try a practice recording there."}</Text>}
       </div>
-      <footer>{problem ? <Text size="xs" c="red">{problem}</Text> : <Text size="xs" c="dimmed">Receive only. This version can't transmit.</Text>}</footer>
+      <footer>{problem && <Text size="xs" c="red" mb="xs">{problem}</Text>}<Composer to={all ? null : view} openSettings={openSettings} /></footer>
       <Modal opened={sure} onClose={() => ask(false)} title={all ? 'Clear unsorted messages?' : `Delete the chat with ${view}?`} centered>
         <Text size="sm">{all ? "This removes every message that isn't in a chat. Your chats are kept." : 'This removes every saved message with them, on all bands. Contacts you logged stay in your log.'} It can't be undone.</Text>
         <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => ask(false)}>Keep</Button><Button color="red" onClick={() => { ask(false); (all ? clearUnsorted() : removeChat(view)).catch(fail("That couldn't be deleted")); }}>{all ? 'Clear them' : 'Delete chat'}</Button></Group></Modal>

@@ -32,3 +32,4 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .m[data-me] .line p{background:var(--mantine-primary-color-filled);color:var(--mantine-color-white)}.m[data-live] .line p::after{content:"▍";color:var(--mantine-primary-color-filled)}
 .act{opacity:0}.m:hover .act,.act:focus-visible{opacity:1}
 .move{display:flex;gap:var(--mantine-spacing-xs);margin-top:var(--mantine-spacing-xs);align-items:flex-start}
+.onair{position:fixed;left:0;right:0;bottom:0;z-index:1000;padding:var(--mantine-spacing-md);background:var(--mantine-color-red-filled);color:var(--mantine-color-white);box-shadow:var(--mantine-shadow-xl)}

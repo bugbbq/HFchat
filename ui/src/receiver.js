@@ -64,7 +64,14 @@ export async function pickAt(hz) {
   if (got.mode && (modeName(got.mode) !== mode || Math.abs(got.hz - settings.get().hz) > 6)) select(modeName(got.mode), got.hz);
 }
 
-// ---- Sound in. sinkId "none" means Ragchew never opens a sound output, so nothing can reach the radio.
+/** While sending, stop reading: the radio's monitor would play Ragchew's own signal back to it. */
+export function deafen(on) {
+  if (on) messages.finish();
+  decoder.postMessage({ deaf: on, forget: true }); scanner.postMessage({ deaf: on });
+  if (!on) { zeroSince = performance.now(); messages.forget(); tune(); }
+}
+
+// ---- Sound in. sinkId "none" means this part never opens a sound output; sending has its own (transmit.js).
 let ctx = null, node = null, stream = null, analyser = null, tap = null, starting = 0;
 async function graph() {
   if (ctx) return;

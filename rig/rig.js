@@ -1,8 +1,10 @@
 // Reads the radio's frequency and mode from a Hamlib rigctld server, which other apps can share.
 // It asks the questions in ASK, and tune() changes frequency and mode when the operator picks a band.
-// Those are the only things this file ever sends. There is no transmit code here.
+// Those are the only things this file ever sends. Transmitting is ptt.js's job.
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
+import { bandOf } from './bands.js';
+export { bandOf };
 
 const ASK = Object.freeze({
   vfoMode: '+\\chk_vfo',  // was rigctld started with --vfo? If so the next two must name a VFO
@@ -10,14 +12,6 @@ const ASK = Object.freeze({
   mode: '+m',
   keyed: '+t',            // is the radio transmitting? Asked only before tuning
 });
-
-const BANDS = [
-  ['160m', 1.8, 2], ['80m', 3.5, 4], ['60m', 5.25, 5.45], ['40m', 7, 7.3], ['30m', 10.1, 10.15], ['20m', 14, 14.35],
-  ['17m', 18.068, 18.168], ['15m', 21, 21.45], ['12m', 24.89, 24.99], ['10m', 28, 29.7], ['6m', 50, 54],
-  ['2m', 144, 148], ['70cm', 420, 450],
-];
-/** Ham band for a frequency in Hz, or null outside the bands. */
-export const bandOf = hz => BANDS.find(([, lo, hi]) => hz >= lo * 1e6 && hz <= hi * 1e6)?.[0] ?? null;
 
 /**
  * Emits 'change' with { status, message, freq, band, mode, passband } whenever any of them changes.

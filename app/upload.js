@@ -2,7 +2,7 @@
 // The only two places Ragchew ever contacts on the internet are the addresses in SITES, and only for a contact the
 // operator chose to send, to check a key, or to list the logbooks to choose from.
 const SITES = { qrz: 'https://logbook.qrz.com/api', wrl: 'https://api.worldradioleague.com/v1' };
-const AGENT = 'Ragchew/0.4 (amateur radio digital chat)';
+const AGENT = 'Ragchew/0.5 (amateur radio digital chat)';
 const GRID = /^[A-R]{2}(\d{2}([A-X]{2}(\d{2})?)?)?$/i;
 
 /** ADIF's names for a mode: ["PSK", "PSK31"], ["OLIVIA", "OLIVIA 8/250"], ["CONTESTI", "CONTESTI 8/500"]. */

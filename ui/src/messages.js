@@ -64,6 +64,11 @@ export function received(text, nowActive) {
   live.text += text; sort(live, false); show();
   saveTimer ||= setTimeout(async () => { saveTimer = 0; if (live) { await store(live); refresh(); } }, 1500);
 }
+/** Saves something the operator sent. */
+export async function sent(m) {
+  const row = { id: crypto.randomUUID(), t: Date.now(), me: true, guess: null, ...where(), ...m };
+  if (row.practice) return; await store(row); await refresh();
+}
 setInterval(() => {
   if (!live) return;
   const now = performance.now(), m = MODES[live.mode];

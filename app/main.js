@@ -1,5 +1,5 @@
-// Ragchew desktop app, receive only. The window's page may use the microphone (the radio's sound input)
-// and its own files. It has no network access, and no way to key the radio or play sound. This file goes online only to
+// Ragchew desktop app. The window's page may use the radio's sound input and output, and its own files. It has no network
+// access. It can ask to transmit, which is checked here and carried out by a separate program (rig/ptt.js) with its own time limit. This file goes online only to
 // send a logged contact to QRZ or World Radio League, check a key, or list logbooks, when the operator asks (upload.js).
 import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme, net, protocol, safeStorage, session } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,9 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Rig } from '../rig/rig.js';
+import { txProblem } from '../rig/bands.js';
 import { Store } from './store.js';
+import { Transmitter } from './transmit.js';
 import { Uploader, adifFile } from './upload.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ui = path.join(here, 'ui');
@@ -17,11 +19,16 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 app.commandLine.appendSwitch('disable-component-update');  // no downloads in the background
 
 let win = null, rig = null, store = null;
+const tx = new Transmitter(state => { if (win && !win.isDestroyed()) win.webContents.send('tx', state); });
+async function transmit({ hz, width, seconds } = {}) {
+  const problem = txProblem(rig?.state, Number(hz), Number(width)); if (problem) throw new Error(problem);
+  await tx.key({ host: rig.host, port: rig.port }, Number(seconds));
+}
 const tell = state => { if (win && !win.isDestroyed()) win.webContents.send('rig', state); };
 
 ipcMain.on('rig', (event, { host, port } = {}) => {
   if (!ours(event.senderFrame?.url ?? '')) return;
-  rig?.removeAllListeners(); rig?.stop(); rig = null;
+  tx.stop('The radio connection was changed'); rig?.removeAllListeners(); rig?.stop(); rig = null;
   try {
     rig = new Rig({ host: String(host), port });
     rig.on('change', tell);
@@ -58,7 +65,8 @@ const ASK = {
   chats: () => store.chats(), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call),
   thread: call => ({ messages: store.thread(call), bands: store.bands(call) }), find: words => store.find(words),
   seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(),
-  tune: (freq, mode) => { if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
+  key: transmit, unkey: why => tx.stop(why ? String(why).slice(0, 200) : undefined), beat: () => tx.beat(),
+  tune: (freq, mode) => { if (tx.busy) throw new Error('Ragchew is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
   log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };
@@ -75,7 +83,9 @@ function open() {
   });
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('closed', () => { win = null; });
+  win.webContents.on('render-process-gone', () => tx.stop('The window stopped working'));
+  win.webContents.on('did-start-navigation', e => { if (e.isMainFrame && !e.isSameDocument) tx.stop('The window was reloaded'); });
+  win.on('closed', () => { win = null; tx.stop('The window was closed'); });
   win.loadURL(PAGE);
 }
 
@@ -83,7 +93,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { rig?.removeAllListeners(); rig?.stop(); });
+  app.on('before-quit', () => { tx.close(); rig?.removeAllListeners(); rig?.stop(); });
   app.on('will-quit', () => { store?.close(); store = null; });
   app.whenReady().then(() => {
     protocol.handle('app', req => {
@@ -91,8 +101,9 @@ else {
       return file.startsWith(ui + path.sep) ? net.fetch(pathToFileURL(file).href) : new Response('Not found', { status: 404 });
     });
     const audio = (perm, url, kinds) => perm === 'media' && ours(url) && !kinds.includes('video');
-    session.defaultSession.setPermissionRequestHandler((_, perm, done, d) => done(audio(perm, d.requestingUrl ?? '', d.mediaTypes ?? [])));
-    session.defaultSession.setPermissionCheckHandler((_, perm, origin, d) => audio(perm, origin.replace(/\/?$/, '/'), [d.mediaType]));
+    const speaker = (perm, url) => perm === 'speaker-selection' && ours(url);
+    session.defaultSession.setPermissionRequestHandler((_, perm, done, d) => done(audio(perm, d.requestingUrl ?? '', d.mediaTypes ?? []) || speaker(perm, d.requestingUrl ?? '')));
+    session.defaultSession.setPermissionCheckHandler((_, perm, origin, d) => audio(perm, origin.replace(/\/?$/, '/'), [d.mediaType]) || speaker(perm, origin.replace(/\/?$/, '/')));
     session.defaultSession.setSpellCheckerEnabled(false);              // it would download dictionaries
     session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, done) => done({ cancel: true }));
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
