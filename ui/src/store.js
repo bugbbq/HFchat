@@ -1,3 +1,4 @@
+import { useColorScheme } from '@mantine/hooks';
 import { useSyncExternalStore } from 'react';
 
 /** A small shared state: set() merges, useStore() redraws whoever reads the part that changed. */
@@ -15,5 +16,8 @@ export async function ask(what, ...args) {
 }
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; } })();
-export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', grid: '', look: 'dark', ...saved });
+export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', grid: '', look: 'auto', wrlBook: null, ...saved });
 settings.watch(() => localStorage.setItem('settings', JSON.stringify(settings.get())));
+
+/** 'light' or 'dark': the operator's choice, or the computer's. */
+export function useLook() { const look = useStore(settings, s => s.look), system = useColorScheme('light', { getInitialValueInEffect: false }); return look === 'light' || look === 'dark' ? look : system; }

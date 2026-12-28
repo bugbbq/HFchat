@@ -1,8 +1,8 @@
 // Sends logged contacts to QRZ and World Radio League, and writes ADIF, the file format every logging program reads.
 // The only two places Ragchew ever contacts on the internet are the addresses in SITES, and only for a contact the
-// operator chose to send, or to check a key.
+// operator chose to send, to check a key, or to list the logbooks to choose from.
 const SITES = { qrz: 'https://logbook.qrz.com/api', wrl: 'https://api.worldradioleague.com/v1' };
-const AGENT = 'Ragchew/0.3 (amateur radio digital chat)';
+const AGENT = 'Ragchew/0.4 (amateur radio digital chat)';
 const GRID = /^[A-R]{2}(\d{2}([A-X]{2}(\d{2})?)?)?$/i;
 
 /** ADIF's names for a mode: ["PSK", "PSK31"], ["OLIVIA", "OLIVIA 8/250"], ["CONTESTI", "CONTESTI 8/500"]. */
@@ -25,10 +25,10 @@ export function adif(c) {
 }
 export const adifFile = list => `Ragchew contact log\n<ADIF_VER:5>3.1.4 <PROGRAMID:7>Ragchew <EOH>\n${list.map(adif).join('\n')}\n`;
 
-function wrlBody(c) {
+function wrlBody(c, logbook) {
   const [mode, sub] = adifMode(c.mode), grid = g => (GRID.test(g ?? '') ? g : null);
   // World Radio League refuses a contact with an empty or unknown field, so only filled ones go.
-  const f = { programId: 'ragchew', call: c.call, timestamp: new Date(c.t_on).toISOString().replace(/\.\d+Z$/, 'Z'), freq: c.freq && c.freq / 1e6, band: c.band, mode: mode === 'PSK' ? sub : mode,
+  const f = { programId: 'ragchew', logbookId: logbook, call: c.call, timestamp: new Date(c.t_on).toISOString().replace(/\.\d+Z$/, 'Z'), freq: c.freq && c.freq / 1e6, band: c.band, mode: mode === 'PSK' ? sub : mode,
     rstSent: c.rst_sent, rstRcvd: c.rst_rcvd, stationCallsign: c.my_call, myGridsquare: grid(c.my_grid), name: c.name, gridsquare: grid(c.grid), qth: c.qth, notes: c.notes };
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v));
 }
@@ -38,7 +38,7 @@ export class Uploader {
   async #call(name, url, options) {
     try {
       const r = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(20000), headers: { 'User-Agent': AGENT, ...options.headers } });
-      return { status: r.status, body: (await r.text()).slice(0, 20000) };
+      return { status: r.status, body: (await r.text()).slice(0, 1e6) };
     } catch { throw new Error(`Couldn't reach ${name}. Check your internet connection.`); }
   }
   async #qrz(fields) {
@@ -54,15 +54,27 @@ export class Uploader {
   async #wrl(path, key, body) {
     const r = await this.#call('World Radio League', this.sites.wrl + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
       headers: { Accept: 'application/json', Authorization: `Bearer ${key}`, ...(body && { 'Content-Type': 'application/json' }) } });
-    if (r.status >= 200 && r.status < 300) return;
+    if (r.status >= 200 && r.status < 300) { try { return JSON.parse(r.body); } catch { return {}; } }
     let e = {}; try { e = JSON.parse(r.body).error ?? {}; } catch { /* not JSON */ }
     if (e.code === 'DUPLICATE_CONTACT') return;
     if (r.status === 401) throw new Error("World Radio League didn't accept the key.");
-    if (e.code === 'LOGBOOK_REQUIRED') throw new Error('World Radio League needs a default logbook. Choose one on its website, under Integrations, Developer API.');
+    if (e.code === 'LOGBOOK_REQUIRED') throw new Error('World Radio League needs to know which logbook to use. Choose one in Settings, under Logging.');
+    if (r.status === 404 && e.field === 'logbookId') throw new Error('World Radio League no longer has that logbook. Choose another one.');
     throw new Error(e.message ? `World Radio League refused it: ${e.message}${e.field ? ` (${e.field})` : ''}` : `World Radio League had a problem (error ${r.status}). Try again later.`);
   }
+  /** The World Radio League logbooks this key can write to: [{ id, name }]. Locked ones take no contacts, so they are left out. */
+  async logbooks(key) {
+    const all = []; let cursor = '';
+    for (let page = 0; page < 50; page++) {
+      const a = await this.#wrl(`/logbooks?limit=100${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, key);
+      if (!Array.isArray(a?.data)) throw new Error("World Radio League's list of logbooks couldn't be read.");
+      for (const b of a.data) if (b?.id && !b.isLocked) all.push({ id: String(b.id), name: String(b.name || 'Unnamed logbook') });
+      const next = a.meta?.nextCursor; if (!next || next === cursor) break; cursor = String(next);
+    }
+    return all;
+  }
   /** Resolves if the logbook has the contact, now or already; otherwise throws an Error to show the operator. */
-  send(service, key, contact) { return service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'INSERT', ADIF: adif(contact) }) : this.#wrl('/contacts', key, wrlBody(contact)); }
+  send(service, key, contact, logbook) { return service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'INSERT', ADIF: adif(contact) }) : this.#wrl('/contacts', key, wrlBody(contact, logbook)); }
   /** Checks a key without logging anything. */
-  check(service, key) { return service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'STATUS' }) : this.#wrl('/me', key); }
+  async check(service, key) { await (service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'STATUS' }) : this.#wrl('/me', key)); }
 }

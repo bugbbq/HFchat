@@ -9,11 +9,13 @@ Received messages are sorted into one chat per callsign, across all bands and mo
 
 ## Use it on Windows
 
-1. Download `Ragchew-0.3.0-windows.zip`, right-click it and choose **Extract All**.
+1. Download `Ragchew-0.4.0-windows.zip`, right-click it and choose **Extract All**.
 2. Open the `Ragchew-win32-x64` folder and run `Ragchew.exe`.
 3. Click **Set your callsign** and enter it.
 4. In **Settings**, under **Radio and sound**, choose your radio's sound input, or a practice recording to try it without a radio.
 5. Click a station on the waterfall or in the Heard list. The mode sets itself.
+
+To send contacts to World Radio League, add your key in **Settings**, under **Logging**, then choose one of your logbooks from the list.
 
 Chats are saved in `%APPDATA%\ragchew\history.db`. A new version of the app keeps them.
 
@@ -29,4 +31,3 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 
 `ui/` is the window (React and [Mantine](https://mantine.dev), MIT licence). `engine/` is the C++ modem engine. After changing it, run `engine/build-wasm.sh` (needs Emscripten).
 It builds on fldigi's modem code, which is GPL-3.0 (`engine/vendor/fldigi/COPYING`).
-The JetBrains Mono font is under the SIL Open Font License (`ui/src/fonts/JetBrainsMono-LICENSE.txt`).

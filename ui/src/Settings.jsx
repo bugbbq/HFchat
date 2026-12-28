@@ -1,6 +1,7 @@
-import { Button, Divider, Group, Modal, PasswordInput, SegmentedControl, Select, Stack, Tabs, Text, TextInput } from '@mantine/core';
+import { Button, Divider, Group, Input, Modal, PasswordInput, SegmentedControl, Select, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { SITES } from './LogContact.jsx';
+import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
 import { refresh } from './messages.js';
 import { fail, good } from './notes.jsx';
@@ -9,13 +10,13 @@ import { ask, settings, useStore } from './store.js';
 
 const HELP = {
   qrz: 'On qrz.com, open your logbook, then its Settings, and copy the API key. QRZ asks for an XML subscription or higher to use it.',
-  wrl: 'On worldradioleague.com, open Integrations, then Developer API, and generate a key. It is shown only once. Contacts go to your default logbook there.',
+  wrl: 'On worldradioleague.com, open Integrations, then Developer API, and generate a key. It is shown only once.',
 };
 function Key({ site, saved, changed }) {
   const [v, set] = useState(''), [busy, wait] = useState(false), name = SITES[site];
-  const put = async value => { wait(true); try { await ask('setKey', site, value); set(''); good(value ? `${name} accepted the key` : `${name} key removed`); } catch (e) { fail("The key wasn't saved")(e); } wait(false); changed(); };
-  return <form onSubmit={e => { e.preventDefault(); put(v); }}><Group align="flex-end" gap="xs" wrap="nowrap"><PasswordInput flex={1} label={`${name} API key`} description={HELP[site]} placeholder={saved ? 'A key is saved. Enter a new one to replace it.' : 'Paste the key'} value={v} onChange={e => set(e.currentTarget.value)} autoComplete="off" />
-    <Button type="submit" disabled={!v.trim()} loading={busy}>Check and save</Button>{saved && <Button variant="default" onClick={() => put('')}>Remove</Button>}</Group></form>;
+  const put = async value => { wait(true); try { await ask('setKey', site, value); set(''); if (site === 'wrl') { forgetLogbooks(); if (value) loadLogbooks(); } good(value ? `${name} accepted the key` : `${name} key removed`); } catch (e) { fail("The key wasn't saved")(e); } wait(false); changed(); };
+  return <form onSubmit={e => { e.preventDefault(); put(v); }}><Input.Wrapper label={`${name} API key`} labelElement="div" description={HELP[site]}><Group gap="xs" wrap="nowrap" mt={6}><PasswordInput flex={1} aria-label={`${name} API key`} placeholder={saved ? 'A key is saved. Enter a new one to replace it.' : 'Paste the key'} value={v} onChange={e => set(e.currentTarget.value)} autoComplete="off" />
+    <Button type="submit" disabled={!v.trim()} loading={busy}>Check and save</Button>{saved && <Button variant="default" onClick={() => put('')}>Remove</Button>}</Group></Input.Wrapper></form>;
 }
 function Station() {
   const s = useStore(settings, x => x), [call, setCall] = useState(s.call), [grid, setGrid] = useState(s.grid);
@@ -23,7 +24,7 @@ function Station() {
   return <Stack><TextInput label="Your callsign" description="Lets Ragchew spot people calling you, and tell your own signal from theirs." placeholder="Such as W4XAB" maxLength={16} spellCheck={false} data-autofocus value={call} error={badCall ? "That doesn't look like a callsign" : null}
       onChange={e => { const v = e.currentTarget.value.toUpperCase(); setCall(v); if (!v.trim() || baseCall(v)) { settings.set({ call: baseCall(v) ?? '' }); refresh(); } }} />
     <TextInput label="Your grid square" description="Optional. Goes with the contacts you log." placeholder="Such as EM73" maxLength={6} value={grid} error={badGrid ? 'Such as EM73 or EM73AB' : null} onChange={e => { const v = e.currentTarget.value.toUpperCase(); setGrid(v); if (!v.trim() || /^[A-R]{2}\d{2}([A-X]{2})?$/.test(v.trim())) settings.set({ grid: v.trim() }); }} />
-    <div><Text size="sm" fw={500} mb={4}>Look</Text><SegmentedControl data={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} value={s.look} onChange={look => settings.set({ look })} /></div></Stack>;
+    <div><Text size="sm" fw={500} mb={4}>Color scheme</Text><SegmentedControl data={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }]} value={s.look} onChange={look => settings.set({ look })} /></div></Stack>;
 }
 function Radio() {
   const s = useStore(settings, x => x), { inputs, source, note, warn } = useStore(rx, x => x), [host, setHost] = useState(s.host), [port, setPort] = useState(s.port), rig = useStore(rx, x => x.rig);
@@ -35,8 +36,9 @@ function Radio() {
     <Text size="sm" c="dimmed" mt={-8}>{rig.status === 'connected' ? 'Connected to the radio.' : rig.message} Ragchew shares rigctld with your other apps. It moves the radio only when you pick a band, and never transmits.</Text></Stack>;
 }
 function Logging() {
-  const [keys, set] = useState({}), load = () => ask('keys').then(set); useEffect(() => { load(); }, []);
-  return <Stack>{Object.keys(SITES).map(s => <Key key={s} site={s} saved={keys[s]} changed={load} />)}<Text size="sm" c="dimmed">Every contact is saved on this computer first. Ragchew goes online only to check a key and to send the contacts you choose. Keys are stored encrypted.</Text></Stack>;
+  const book = useStore(settings, s => s.wrlBook), [keys, set] = useState({}), load = () => ask('keys').then(set); useEffect(() => { load(); }, []);
+  return <Stack>{Object.keys(SITES).map(s => <Key key={s} site={s} saved={keys[s]} changed={load} />)}
+    {keys.wrl && <WrlLogbook description="New contacts go here. You can pick another one when you log a contact." value={book} onChange={b => settings.set({ wrlBook: b })} />}<Text size="sm" c="dimmed">Every contact is saved on this computer first. Ragchew goes online only to check a key, list your logbooks and send the contacts you choose. Keys are stored encrypted.</Text></Stack>;
 }
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);

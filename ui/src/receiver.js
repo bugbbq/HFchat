@@ -129,13 +129,15 @@ async function findInputs() {
 }
 
 // ---- Waterfall
-const STOPS = [[0, 5, 8, 13], [.3, 20, 48, 92], [.55, 34, 150, 205], [.78, 255, 180, 50], [1, 255, 250, 235]];
-const COLORS = Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
+// Mantine's blue, from the page's background up to the strongest signal.
+const DARK = [[0, 31, 31, 31], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 192, 252], [1, 255, 255, 255]], LIGHT = [[0, 255, 255, 255], [.3, 208, 235, 255], [.55, 77, 171, 247], [.8, 25, 113, 194], [1, 12, 55, 100]];
+const ramp = STOPS => Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
 let db = null, floor = null; const power = new Float32Array(1200);
 /** Draws the waterfall on a canvas until the returned function is called. */
-export function paint(cv) {
+export function paint(cv, dark) {
+  const COLORS = ramp(dark ? DARK : LIGHT);
   const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, 1);
-  g.fillStyle = '#05080d'; g.fillRect(0, 0, W, cv.height);
+  g.fillStyle = dark ? '#1f1f1f' : '#fff'; g.fillRect(0, 0, W, cv.height);
   const timer = setInterval(() => {
     if (!node || !analyser) return;
     db ??= new Float32Array(analyser.frequencyBinCount); analyser.getFloatFrequencyData(db);

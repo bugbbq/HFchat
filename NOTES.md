@@ -9,8 +9,8 @@ Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. Windo
 - Meant for other hams, so setup must be simple. First test radio: Yaesu FTdx10.
 
 ## Proposed
-- Look: dark navy panels, amber and cyan, monospaced callsigns, in the spirit of OpenHamClock and Graywolf (their looks, not
-  their code). A light version too. No green theme.
+- Look: Mantine's stock theme exactly as on ui.mantine.dev (its colours, system font, spacing, corners), light and dark. The user
+  asked for this in place of the earlier amber and cyan look. `ui/src/style.css` holds layout only and uses Mantine's variables.
 - Engine adapted from fldigi's GPL-3.0 modem code; the app would be GPL-3.0 too.
 - Order: PSK31, Olivia, Contestia and JTTY are done; RTTY and THOR are next.
 
@@ -44,9 +44,11 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - A session is a run of messages on one band and mode with no gap over 30 minutes (`ui/src/sessions.js`). One session is one contact.
 - `app/upload.js`: QRZ and World Radio League. Written from other open programs that use them, and tested against stand-ins only: neither
   has had a real contact from Ragchew yet. Keys are encrypted by Electron's safeStorage.
+- World Radio League takes a `logbookId` with each contact. `ui/src/WrlLogbook.jsx` lists the key's logbooks (`GET /v1/logbooks`, paged,
+  locked ones left out). The default is in Settings; it can be changed for one contact. Nothing is sent until one is chosen.
 - Calling frequencies are in `ui/src/modes.js`. JTTY's are WSJT-X's preliminary ones. 40m PSK31 is 7.070, as used in the Americas.
 
 ## Next
-1. Try 0.3.0 on Windows: labels, tuning, and one real contact to QRZ and World Radio League.
+1. Try 0.4.0 on Windows: labels, tuning, and one real contact to QRZ and World Radio League.
 2. RTTY and THOR.
 3. Transmit, only when asked for: stop button, time limit, dummy load first.

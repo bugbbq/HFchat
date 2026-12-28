@@ -1,7 +1,7 @@
 // Ragchew desktop app, receive only. The window's page may use the microphone (the radio's sound input)
 // and its own files. It has no network access, and no way to key the radio or play sound. This file goes online only to
-// send a logged contact to QRZ or World Radio League, or check a key for them, when the operator asks (upload.js).
-import { app, BrowserWindow, dialog, Menu, ipcMain, net, protocol, safeStorage, session } from 'electron';
+// send a logged contact to QRZ or World Radio League, check a key, or list logbooks, when the operator asks (upload.js).
+import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme, net, protocol, safeStorage, session } from 'electron';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -42,9 +42,9 @@ async function setKey(s, value) {
   const all = keys(); if (value) all[s] = safeStorage.encryptString(value).toString('base64'); else delete all[s];
   writeFileSync(keyFile(), JSON.stringify(all), { mode: 0o600 });
 }
-async function upload(id, s) {
+async function upload(id, s, logbook) {
   const c = store.contact(id); if (!c) throw new Error('That contact is no longer in the log');
-  let result = 'sent'; try { await uploader.send(service(s), key(s), c); } catch (e) { result = e.message; }
+  let result = 'sent'; try { if (s === 'wrl' && !logbook) throw new Error('Choose a World Radio League logbook first.'); await uploader.send(service(s), key(s), c, logbook && String(logbook).slice(0, 100)); } catch (e) { result = e.message; }
   store?.uploaded(id, s, result); return result;
 }
 async function exportLog() {
@@ -59,7 +59,7 @@ const ASK = {
   thread: call => ({ messages: store.thread(call), bands: store.bands(call) }), find: words => store.find(words),
   seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(),
   tune: (freq, mode) => { if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
-  log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey,
+  log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };
 ipcMain.handle('ask', (event, what, ...args) => {
@@ -70,7 +70,7 @@ ipcMain.handle('ask', (event, what, ...args) => {
 
 function open() {
   win = new BrowserWindow({
-    width: 1240, height: 840, minWidth: 760, minHeight: 480, title: 'Ragchew', backgroundColor: '#0a0e14',
+    width: 1240, height: 840, minWidth: 760, minHeight: 480, title: 'Ragchew', backgroundColor: nativeTheme.shouldUseDarkColors ? '#242424' : '#ffffff',
     webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.webContents.on('will-navigate', e => e.preventDefault());

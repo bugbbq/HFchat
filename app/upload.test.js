@@ -25,12 +25,25 @@ test('QRZ: what is sent, and each kind of answer', async t => {
 });
 test('World Radio League: what is sent, and each kind of answer', async t => {
   let answer = [201, '{"data":{"id":"x"},"error":null}']; const { got, up } = await site(t, () => answer);
-  await up.send('wrl', 'wrl_live_1', C);
+  await up.send('wrl', 'wrl_live_1', C, 'book-1');
   assert.equal(got[0].url, '/v1/contacts'); assert.equal(got[0].auth, 'Bearer wrl_live_1');
-  assert.deepEqual(JSON.parse(got[0].body), { programId: 'ragchew', call: 'W4XAB', timestamp: '2026-12-28T23:58:05Z', freq: 7.0715, band: '40m', mode: 'OLIVIA', rstSent: '599', stationCallsign: 'N0CALL', name: 'José', gridsquare: 'EM73', notes: 'fun <chat>' });
+  assert.deepEqual(JSON.parse(got[0].body), { programId: 'ragchew', logbookId: 'book-1', call: 'W4XAB', timestamp: '2026-12-28T23:58:05Z', freq: 7.0715, band: '40m', mode: 'OLIVIA', rstSent: '599', stationCallsign: 'N0CALL', name: 'José', gridsquare: 'EM73', notes: 'fun <chat>' });
   answer = [409, '{"error":{"code":"DUPLICATE_CONTACT"}}']; await up.send('wrl', 'k', C);
   answer = [422, '{"error":{"code":"VALIDATION_ERROR","message":"Not a band.","field":"band"}}']; await assert.rejects(up.send('wrl', 'k', C), /refused it: Not a band\. \(band\)/);
   answer = [401, '{}']; await assert.rejects(up.check('wrl', 'k'), /didn't accept the key/); assert.equal(got.at(-1).url, '/v1/me'); assert.equal(got.at(-1).method, 'GET');
   answer = [502, '<html>']; await assert.rejects(up.send('wrl', 'k', C), /error 502/);
+});
+test('World Radio League: the logbooks to choose from', async t => {
+  let pages = { '/v1/logbooks?limit=100': '{"data":[{"id":"b1","name":"Home","isLocked":false},{"id":"b2","name":"Old","isLocked":true}],"meta":{"count":2,"limit":100,"nextCursor":"a+b="},"error":null}',
+    '/v1/logbooks?limit=100&cursor=a%2Bb%3D': '{"data":[{"id":"b3","name":"POTA 2026"}],"meta":{"nextCursor":null},"error":null}' };
+  const { got, up } = await site(t, q => (pages ? [200, pages[q.url]] : [200, '{"data":null}']));
+  assert.deepEqual(await up.logbooks('k'), [{ id: 'b1', name: 'Home' }, { id: 'b3', name: 'POTA 2026' }]);
+  assert.equal(got[0].auth, 'Bearer k'); assert.ok(got.every(q => q.method === 'GET'));
+  pages = null; await assert.rejects(up.logbooks('k'), /couldn't be read/);
+});
+test('World Radio League: logbook problems', async t => {
+  let answer = [422, '{"error":{"code":"LOGBOOK_REQUIRED","message":"x","field":"logbookId"}}']; const { up } = await site(t, () => answer);
+  await assert.rejects(up.send('wrl', 'k', C), /which logbook to use/);
+  answer = [404, '{"error":{"code":"NOT_FOUND","message":"No such logbook.","field":"logbookId"}}']; await assert.rejects(up.send('wrl', 'k', C, 'gone'), /no longer has that logbook/);
 });
 test('no internet', () => assert.rejects(new Uploader({ qrz: 'http://127.0.0.1:1', wrl: 'http://127.0.0.1:1' }).send('qrz', 'k', C), /Couldn't reach QRZ/));
