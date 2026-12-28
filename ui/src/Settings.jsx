@@ -1,5 +1,6 @@
-import { Alert, Button, Divider, Group, Input, Modal, PasswordInput, SegmentedControl, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Divider, Group, Input, PasswordInput, SegmentedControl, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { useEffect, useState } from 'react';
+import { Dialog } from './Dialog.jsx';
 import { SITES } from './LogContact.jsx';
 import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
@@ -55,6 +56,6 @@ function Logging() {
 }
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);
-  return <Modal opened={!!tab} onClose={close} title="Settings" size="lg" centered><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab></Tabs.List>
-    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Modal>;
+  return <Dialog opened={!!tab} onClose={close} title="Settings" size="lg" centered><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab></Tabs.List>
+    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
 }

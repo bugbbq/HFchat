@@ -1,5 +1,5 @@
 // Turns the stream of decoded text into saved messages, and holds what the chat screens show.
-import { turns, whose } from './calls.js';
+import { piece, repeats, turns, whose } from './calls.js';
 import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
 
@@ -9,9 +9,16 @@ let where = () => ({ freq: null, band: null, practice: false });
 export const setWhere = fn => { where = fn; };
 
 const near = (a, b) => a.mode === b.mode && Math.abs(a.hz - b.hz) < 40;
-let live = null, active = false, idleSince = 0, lastText = 0, ends = [], lastCall = null, saveTimer = 0, loading = 0;
+let live = null, active = false, idleSince = 0, lastText = 0, ends = [], lastCall = null, working = null, saveTimer = 0, loading = 0;
 const show = () => chat.set({ live: live && { ...live }, active });
-const sort = (m, final) => { const w = whose(m.text, { mine: settings.get().call || null, known: chat.get().chats.map(c => c.call), final }); m.call = w.call; m.me = w.me; m.guess = w.guess; };
+// Whoever was last heard, or written to, on this same frequency; and whether the operator is in a contact with them.
+const RECENT = 600000;
+function company(m) {
+  const at = m.at ?? performance.now(), here = l => l && near(l, m) && l.freq === m.freq && !!l.practice === !!m.practice && at - l.at < RECENT ? l.call : null;
+  const talk = here(working), partner = here(lastCall) ?? talk;
+  return { partner, talking: !!partner && partner === talk };
+}
+const sort = (m, final) => { const w = whose(m.text, { mine: settings.get().call || null, known: chat.get().chats.map(c => c.call), final, ...company(m) }); m.call = w.call; m.me = w.me; m.guess = w.guess; };
 
 function store(m) {
   if (m.practice) return Promise.resolve();
@@ -43,11 +50,24 @@ export async function finish() {
     sort(p, true);
     if (!p.call && !p.me && p.text.replace(/\s/g, '').length < 3) { if (!p.practice) await ask('remove', p.id); continue; }   // a click, not a message
     if (!p.call && !p.me) p.guess ??= before;
-    if (p.call && !p.me) lastCall = { mode: p.mode, hz: p.hz, freq: p.freq, call: p.call, at: performance.now() };
+    if (p.call && !p.me) {
+      const spot = { mode: p.mode, hz: p.hz, freq: p.freq, practice: p.practice, call: p.call, at: performance.now() }, was = company(p).partner;
+      if (piece(was, p.call) && !p.practice) await mend(was, p.call);
+      if (working?.call === was && was !== p.call && piece(was, p.call)) working = { ...working, call: p.call };
+      lastCall = spot; if (working && working.call === p.call) working = spot;
+    }
     if (p.practice) practice.push(p); else await store(p);
   }
   chat.set({ practice: [...chat.get().practice, ...practice] });
   await refresh(); show();
+}
+
+// A station first read with part of its callsign missing has now given all of it: bring its last half hour along.
+async function mend(short, call) {
+  const recent = (await ask('thread', short)).messages.filter(m => m.t > Date.now() - 1800000);
+  if (!recent.length || recent.some(m => !m.me && repeats(m.text, short))) return;
+  for (const m of recent) await ask('move', m.id, call);
+  if (chat.get().view === short) chat.set({ view: call, thread: [] });
 }
 
 /** Text from the decoder for the tuned signal, and whether that signal is on the air. */
@@ -67,7 +87,9 @@ export function received(text, nowActive) {
 /** Saves something the operator sent. */
 export async function sent(m) {
   const row = { id: crypto.randomUUID(), t: Date.now(), me: true, guess: null, ...where(), ...m };
-  if (row.practice) return; await store(row); await refresh();
+  if (row.practice) return;
+  if (row.call) working = lastCall = { mode: row.mode, hz: row.hz, freq: row.freq, practice: false, call: row.call, at: performance.now() };
+  await store(row); await refresh();
 }
 setInterval(() => {
   if (!live) return;
@@ -88,8 +110,14 @@ export function retune(to) {
 export const forget = () => { ends = []; };
 
 export async function move(id, call) { await ask('move', id, call); open(call); }
+/** Puts everything in one chat into another. */
+export async function moveChat(from, to) {
+  for (const l of [lastCall, working]) if (l?.call === from) l.call = to;
+  if (live?.call === from) live.call = to;
+  await ask('moveChat', from, to); if (chat.get().view === from) open(to); else refresh();
+}
 export async function discard(id) { await ask('remove', id); refresh(); }
-export async function removeChat(call) { if (live?.call === call) { live = null; show(); } await ask('removeChat', call); open(HEARD); }
+export async function removeChat(call) { if (live?.call === call) { live = null; show(); } await ask('removeChat', call); if (chat.get().view === call) open(HEARD); else refresh(); }
 export async function clearUnsorted() { if (live && !live.call) { live = null; show(); } chat.set({ practice: [] }); await ask('removeUnsorted'); refresh(); }
 
 window.addEventListener('focus', () => { const { view } = chat.get(); if (view !== HEARD) ask('seen', view).then(refresh); });

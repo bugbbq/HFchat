@@ -41,7 +41,7 @@ class Line {
  * sound can stop at once; { stuck } if the radio can't be released yet; and { off: true } once it is certainly released.
  */
 export class Ptt {
-  #line = null; #vfo = ''; #held = false; #busy = false; #stop = ''; #timers = []; #beat = 0; #releasing = null;
+  #line = null; #vfo = ''; #held = false; #busy = false; #stop = ''; #timers = []; #beat = 0; #releasing = null; #until = 0; #from = 0; #last = 0; #alarm = null;
   constructor({ host, port, report = () => {}, beatMs = 3000, retryMs = 500, timeoutMs = 3000, watchMs = 1000 }) { Object.assign(this, { host, port, report, beatMs, retryMs, timeoutMs, watchMs }); }
   get held() { return this.#held; }
   beat() { this.#beat = Date.now(); }
@@ -51,8 +51,11 @@ export class Ptt {
     const v = await line.ask('+\\chk_vfo', /^(?:ChkVFO:\s*)?([01])\s*$/m); this.#vfo = v.match?.[1] === '1' ? ' currVFO' : '';
     return line;
   }
-  /** Starts transmitting, for at most `seconds`. Rejects, with the radio left on receive, if anything is wrong. */
-  async key(seconds) {
+  #arm() { clearTimeout(this.#alarm); this.#alarm = setTimeout(() => this.release('The time limit was reached'), Math.max(0, this.#until - Date.now())); }
+  /** Allows `seconds` in all, counted from the start, because the message has grown. Never past the longest given to key(). */
+  extend(seconds) { if (this.#held && !this.#stop && seconds > 0) { this.#until = Math.max(this.#until, Math.min(this.#last, this.#from + seconds * 1000)); this.#arm(); } }
+  /** Starts transmitting, for at most `seconds`, or up to `longest` if extended. Rejects, with the radio left on receive, if anything is wrong. */
+  async key(seconds, longest = seconds) {
     if (this.#busy || this.#held) throw new Error('Ragchew is already sending');
     if (!(seconds > 0)) throw new Error('No time was given');
     this.#busy = true; this.#stop = '';
@@ -62,8 +65,8 @@ export class Ptt {
       if (this.#stop) throw new Error(this.#stop);
       // From here on the radio may be transmitting, whatever the reply says.
       this.#held = true; this.beat();
-      this.#timers = [setTimeout(() => this.release('The time limit was reached'), Math.min(seconds, LONGEST) * 1000),
-        setInterval(() => { if (Date.now() - this.#beat > this.beatMs) this.release('Ragchew stopped responding'); }, Math.min(250, this.beatMs / 4))];
+      this.#from = Date.now(); this.#last = this.#from + Math.min(Math.max(seconds, longest || 0), LONGEST) * 1000; this.#until = Math.min(this.#last, this.#from + seconds * 1000); this.#arm();
+      this.#timers = [setInterval(() => { if (Date.now() - this.#beat > this.beatMs) this.release('Ragchew stopped responding'); }, Math.min(250, this.beatMs / 4))];
       const r = await line.ask(`+T${this.#vfo} 1`, OK).catch(() => ({}));
       if (this.#stop) { await this.#releasing; throw new Error(this.#stop); }
       if (!r.match) {
@@ -88,7 +91,7 @@ export class Ptt {
     this.#stop ||= why || 'Stopped';
     if (!this.#held) return Promise.resolve();
     return this.#releasing ??= (async () => {
-      this.#timers.forEach(t => { clearTimeout(t); clearInterval(t); }); this.report({ on: false, why });
+      clearTimeout(this.#alarm); this.#timers.forEach(clearInterval); this.report({ on: false, why });
       for (let tries = 1; ; tries++) {
         try {
           const line = this.#line && !this.#line.dead ? this.#line : await this.#open();      // after any unanswered "transmit"
@@ -110,11 +113,12 @@ if (process.env.RAGCHEW_PTT && process.send) {
   const tell = m => { if (process.connected) process.send(m, () => {}); };
   process.on('message', async m => {
     if (m.beat) ptt?.beat();
+    if (m.extend) ptt?.extend(m.extend);
     if (m.stop) ptt?.release(m.stop);
     if (m.key) {
       if (ptt?.held) return tell({ id: m.id, error: 'Ragchew is already sending' });
       ptt = new Ptt({ host: m.host, port: m.port, report: tell });
-      try { await ptt.key(m.key); tell({ id: m.id }); } catch (e) { tell({ id: m.id, error: e.message }); }
+      try { await ptt.key(m.key, m.longest); tell({ id: m.id }); } catch (e) { tell({ id: m.id, error: e.message }); }
     }
     // Used when an earlier copy of this program died while transmitting.
     if (m.rescue) { ptt = new Ptt({ host: m.host, port: m.port, report: tell }); ptt.rescue(); }

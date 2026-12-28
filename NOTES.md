@@ -59,6 +59,14 @@ Every transmission has a stop control and a time limit. Test receive first, then
   a receiver keeps. Checked against WSJT-X 3.2.0-rc1's own generator and receiver; see `engine/RESULTS.md`. Wording for each mode is in
   `ui/src/wording.js`: JTTY calls are "CQ CALL CQ", and it has no "k". NOT yet sent on the air.
 
+- First full contact with 0.6.0, on 20m PSK31, logged to World Radio League. The other station's last callsign arrived as KD0W for
+  KD0WGB and opened a second chat. 0.7.0:
+  - The PSK reader keeps the last letters when a signal stops dead (each letter is judged by its own symbols; `engine/RESULTS.md`).
+  - `whose()` in `ui/src/calls.js` takes the station already on the frequency (`partner`) and keeps near or cut callsigns, and unsigned
+    text during a contact, with them. `mend()` in `messages.js` brings the last half hour along if the full callsign comes later.
+  - Typing while sending: `tx_change` in `engine/wasm-tx.cpp` remakes the sound from a point not yet played and refuses if anything
+    already sent would differ; `ui/public/player.js` swaps it in. `rig/ptt.js` lets the time grow, never past the limit given at the start.
+
 ## Next
-1. First JTTY contact on the air, and a first full contact in any mode, logged to World Radio League and QRZ.
-2. RTTY and THOR. A Windows installer. PSKReporter spots, off unless turned on.
+1. First JTTY contact on the air.
+2. A Windows installer. RTTY and THOR. PSKReporter spots, off unless turned on.

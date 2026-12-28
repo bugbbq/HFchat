@@ -1,5 +1,5 @@
 // The sound input, the two decoders, the waterfall's picture and the radio.
-import { lastSender } from './calls.js';
+import { lastSender, piece } from './calls.js';
 import * as messages from './messages.js';
 import { MODES, callingHz, engineName, modeName } from './modes.js';
 import { ask, createStore, settings } from './store.js';
@@ -33,8 +33,8 @@ scanner.addEventListener('message', ({ data }) => {
   if (data.run !== run || !data.signals) return;
   for (const s of data.signals) {
     if (s.mode === 'Gone') { signals.delete(s.id); continue; }                  // a wrong guess, withdrawn
-    const old = signals.get(s.id), text = ((old?.text ?? '') + (old && !old.on && s.on ? ' ' : '') + s.fresh).replace(/\s+/g, ' ').slice(-400);
-    signals.set(s.id, { id: s.id, mode: modeName(s.mode), hz: s.hz, on: s.on, text, call: lastSender(text) ?? old?.call ?? null, last: s.on || s.fresh ? Date.now() : old?.last ?? Date.now() });
+    const old = signals.get(s.id), was = old?.call ?? null, text = ((old?.text ?? '') + (old && !old.on && s.on ? ' ' : '') + s.fresh).replace(/\s+/g, ' ').slice(-400);
+    signals.set(s.id, { id: s.id, mode: modeName(s.mode), hz: s.hz, on: s.on, text, call: (c => (!c || piece(c, was) ? was : c))(lastSender(text)), last: s.on || s.fresh ? Date.now() : old?.last ?? Date.now() });
   }
   publish();
 });

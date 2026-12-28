@@ -21,7 +21,8 @@ constexpr double kTwoPi = 6.283185307179586;
 struct Modem {
   virtual ~Modem() = default;
 #ifndef RX_ONLY
-  virtual std::vector<double> modulate(const std::string& text) = 0;  // whole transmission
+  /** The whole transmission. `starts` gets the sample at which each letter begins. The same text always gives the same sound. */
+  virtual std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) = 0;
 #endif
   virtual std::string feed(const double* audio, size_t n) = 0;        // newly decoded text
   virtual std::string flush() { return ""; }                          // text still in the pipe
@@ -92,12 +93,12 @@ class MfskModem : public Modem {
 #endif
   }
 #ifndef RX_ONLY
-  std::vector<double> modulate(const std::string& text) override {
+  std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
     std::vector<double> out, buf(tx.MaxOutputLen);
-    tx.Preset(); tx.Start();
+    srand(1); tx.Preset(); tx.Start();                 // seeded, because it chooses phases with rand()
     size_t i = 0; bool stopped = false;
     while (tx.Running()) {
-      while (i < text.size() && tx.GetReadReady() < tx.BitsPerSymbol) tx.PutChar(uint8_t(text[i++]) & 127);
+      while (i < text.size() && tx.GetReadReady() < tx.BitsPerSymbol) { if (starts) starts->push_back(int(out.size())); tx.PutChar(uint8_t(text[i++]) & 127); }
       if (i == text.size() && !stopped) { tx.Stop(); stopped = true; }
       int n = tx.Output(buf.data());
       if (n > 0) out.insert(out.end(), buf.begin(), buf.begin() + n);
@@ -122,7 +123,8 @@ class MfskModem : public Modem {
 class PskModem : public Modem {
   using C = std::complex<double>;
   static constexpr long kHold = 26;      // symbols
-  std::deque<std::pair<char, long>> held; long symbols = 0;
+  struct Letter { char c; long at; double clear; };   // clear: how steady its own symbols were, 1 at best and about 0 for noise
+  std::deque<Letter> held; long symbols = 0; double steady = 0, recent[4] = {}; int bits = 0;
   static constexpr int kSteps = 16;      // receiver samples per symbol after decimation
   const int symlen, dec;
   const double centre;
@@ -177,19 +179,21 @@ class PskModem : public Modem {
     // `quality` takes about 30 symbols to notice that a signal has gone, so letters wait that long
     // (under a second) and the ones made of noise are dropped when it does.
     symbols++;
-    if (quality <= squelch) held.clear();
-    while (!held.empty() && symbols - held.front().second > kHold) { out += held.front().first; held.pop_front(); }
+    // Some stations stop dead after their last letter, so when a signal goes, the letters that were clear are kept.
+    if (quality <= squelch) { while (!held.empty() && held.front().clear > keepAt) { out += held.front().c; held.pop_front(); } held.clear(); }
+    while (!held.empty() && symbols - held.front().at > kHold) { out += held.front().c; held.pop_front(); }
+    { double k = quality > 0 ? (u * u * std::conj(avg)).real() / quality : 0; steady += k; recent[bits++ & 3] = k; }
     shreg = shreg << 1 | unsigned(bit);
     if ((shreg & 3) == 0) {
       int c = psk_varicode_decode(shreg >> 2);
       // Real text is made of valid letters, mostly common ones. Other signals make few, or endless short ones (t, e, space).
       if (shreg >> 2) proof = c <= 0 || c > 126 || quality <= squelch ? std::max(0.0, proof - .5) : std::min(3.0, proof + (strchr("te ", c) ? .02 : isalnum(c) || strchr(".,?/-\r\n", c) ? .17 : -.3));
-      if (c > 0 && quality > squelch && (c >= 32 || c == '\n' || c == '\r')) held.emplace_back(char(c), symbols);
-      shreg = 0;
+      if (c > 0 && quality > squelch && (c >= 32 || c == '\n' || c == '\r')) held.push_back({char(c), symbols, std::min(steady / bits, (recent[0] + recent[1] + recent[2] + recent[3]) / 4)});
+      shreg = 0; steady = 0; bits = 0;
     }
   }
  public:
-  double squelch = 0.4, searchAt = 40;
+  double squelch = 0.4, searchAt = 40, keepAt = .6;
   PskModem(double centre_, int rate = 1, double mfWidth = 1.25)
       : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_) {
     int n = 8 * dec + 1; double fc = 1.6 / symlen;     // anti-alias low-pass before decimation
@@ -202,9 +206,9 @@ class PskModem : public Modem {
     unity(lp); unity(mf); d1.resize(lp.size()); d2.resize(mf.size()); sq.resize(32 * kSteps);
   }
 #ifndef RX_ONLY
-  std::vector<double> modulate(const std::string& text) override {
+  std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
     std::string bits(32, '0');                         // reversals so the receiver can lock
-    for (unsigned char c : text) { bits += psk_varicode_encode(c); bits += "00"; }
+    for (unsigned char c : text) { if (starts) starts->push_back(int(bits.size()) * symlen); bits += psk_varicode_encode(c); bits += "00"; }
     bits.append(32, '1');
     std::vector<double> out; double ph = 0, a = 1;
     for (char b : bits) {
@@ -241,7 +245,7 @@ class PskModem : public Modem {
   bool active() const override { return quality > squelch; }
   double tuned() const override { return freq; }
   double sure() const override { return quality > squelch ? proof : 0; }
-  std::string flush() override { std::string s; for (auto& h : held) s += h.first; held.clear(); return s; }
+  std::string flush() override { std::string s; for (auto& h : held) s += h.c; held.clear(); return s; }
 };
 
 inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) {

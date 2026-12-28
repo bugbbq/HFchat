@@ -25,11 +25,12 @@ export class Transmitter {
     c.on('exit', gone); c.on('error', gone);
     return c;
   }
-  key({ host, port }, seconds) {
+  key({ host, port }, seconds, longest) {
     if (this.#on) return Promise.reject(new Error('Ragchew is already sending'));
     this.#on = true; this.#at = { host, port }; const id = ++this.#next;
-    return new Promise((done, fail) => { this.#asked.set(id, { done, fail: e => { if (this.#child) this.#on = false; fail(e); } }); this.#start().send({ id, key: seconds, host, port }); });
+    return new Promise((done, fail) => { this.#asked.set(id, { done, fail: e => { if (this.#child) this.#on = false; fail(e); } }); this.#start().send({ id, key: seconds, longest, host, port }); });
   }
+  extend(seconds) { if (this.#on && this.#child?.connected && seconds > 0) this.#child.send({ extend: seconds }); }
   beat() { if (this.#on && this.#child?.connected) this.#child.send({ beat: true }); }
   stop(why = 'Stopped') { if (this.#on && this.#child?.connected) this.#child.send({ stop: why }); }
   /** Lets the program go; it releases the radio first if it has to. */

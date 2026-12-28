@@ -20,9 +20,9 @@ app.commandLine.appendSwitch('disable-component-update');  // no downloads in th
 
 let win = null, rig = null, store = null;
 const tx = new Transmitter(state => { if (win && !win.isDestroyed()) win.webContents.send('tx', state); });
-async function transmit({ hz, width, seconds } = {}) {
+async function transmit({ hz, width, seconds, longest } = {}) {
   const problem = txProblem(rig?.state, Number(hz), Number(width)); if (problem) throw new Error(problem);
-  await tx.key({ host: rig.host, port: rig.port }, Number(seconds));
+  await tx.key({ host: rig.host, port: rig.port }, Number(seconds), Number(longest) || undefined);
 }
 const tell = state => { if (win && !win.isDestroyed()) win.webContents.send('rig', state); };
 
@@ -62,10 +62,10 @@ async function exportLog() {
 
 // The page can ask for these and nothing else.
 const ASK = {
-  chats: () => store.chats(), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call),
+  chats: () => store.chats(), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call), moveChat: (from, to) => store.moveChat(from, to),
   thread: call => ({ messages: store.thread(call), bands: store.bands(call) }), find: words => store.find(words),
   seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(),
-  key: transmit, unkey: why => tx.stop(why ? String(why).slice(0, 200) : undefined), beat: () => tx.beat(),
+  key: transmit, unkey: why => tx.stop(why ? String(why).slice(0, 200) : undefined), beat: () => tx.beat(), extend: seconds => tx.extend(Number(seconds)),
   tune: (freq, mode) => { if (tx.busy) throw new Error('Ragchew is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
   log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),

@@ -1,22 +1,30 @@
 // Sending. A message is made into sound first, so its length is known before the radio is put on transmit; the main process
-// and a separate program enforce that length as a time limit. The sound stops the moment anything goes wrong.
+// and a separate program enforce that length as a time limit. The sound stops the moment anything goes wrong. More can be
+// typed while it goes out: the sound not yet played is replaced, and the time allowed grows, up to the operator's limit.
 import * as messages from './messages.js';
 import { MODES, engineName } from './modes.js';
 import { PRACTICE, deafen, rx } from './receiver.js';
 import { ask, createStore, settings } from './store.js';
-import { cq, frame } from './wording.js';
+import { compose, signs } from './wording.js';
 import { txProblem } from '../../rig/bands.js';
 
-export const tx = createStore({ outputs: [], phase: 'idle', to: null, seconds: 0, since: 0, problem: '', stuck: false });   // phase: idle, starting, on, stopping
+/**
+ * phase: idle, starting, on or stopping. While a message goes out: `chat` is the chat it belongs to, `typed` the text in its box,
+ * `sent` how many letters of that are out, `fixed` how many can't be changed any more, `left` the seconds to go, `closed` true
+ * once it is too late to add more, and `full` true if what was typed last would pass the time limit.
+ */
+const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false };
+export const tx = createStore({ ...IDLE, outputs: [], problem: '', stuck: false });
 const set = tx.set;
 
-export { cq, frame };
-
-const worker = new Worker('./sender.js', { type: 'module' }), waiting = new Map(); let asked = 0;
-const ready = new Promise(done => { worker.onmessage = ({ data }) => { if (data.ready) return done(); waiting.get(data.id)?.(data); waiting.delete(data.id); }; });
-async function make(mode, hz, text, only) { await ready; const id = ++asked; return new Promise(done => { waiting.set(id, done); worker.postMessage({ id, mode: mode === 'Test' ? mode : engineName(mode), hz, text, only }); }); }
+function sender() {
+  const worker = new Worker('./sender.js', { type: 'module' }), waiting = new Map(); let asked = 0;
+  const ready = new Promise(done => { worker.onmessage = ({ data }) => { if (data.ready) return done(); waiting.get(data.id)?.(data); waiting.delete(data.id); }; });
+  return { ask: async m => { await ready; const id = ++asked; return new Promise(done => { waiting.set(id, done); worker.postMessage({ ...m, id }); }); }, keep: () => worker.postMessage({ keep: true }) };
+}
+const voice = sender(), ruler = sender();                                   // one for the message going out, one only for measuring others
 /** How long a message takes to send, in seconds; 0 if this mode can't be sent. */
-export const measure = async (mode, text) => (text ? (await make(mode, 1500, text, true)).seconds : 0);
+export const measure = async (mode, text) => (text ? (await ruler.ask({ mode: engineName(mode), hz: 1500, text, only: true })).seconds : 0);
 
 export async function findOutputs() {
   const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && !['default', 'communications', ''].includes(d.deviceId)).map((d, i) => ({ id: d.deviceId, label: d.label || `Output ${i + 1}` }));
@@ -33,45 +41,83 @@ export function blocked(s, r, t) {
   const why = txProblem(r.rig, s.hz, MODES[s.mode].width); return why ? { why } : null;
 }
 
-let now = null;        // the transmission under way: { ctx, gain, stop(why), over }
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function run(mode, hz, width, text, to) {
+let now = null;        // the transmission under way
+const sleep = ms => new Promise(r => setTimeout(r, ms)), RATE = 48000, AHEAD = .4 * RATE;   // text can change up to 0.4 s before it is heard
+const count = (starts, at) => { let a = 0, b = starts.length; while (a < b) { const m = (a + b) >> 1; if (starts[m] <= at) a = m + 1; else b = m; } return a; };   // letters begun by then
+// How much of the typed text the first n letters sent cover.
+const typedBy = (me, n) => { if (!me.at) return 0; for (let i = Math.min(n, me.at.length) - 1; i >= 0; i--) if (me.at[i] >= 0) return me.at[i] === Infinity ? me.typed.length : me.at[i] + 1; return 0; };
+
+function progress(me) {
+  const heard = Math.max(0, me.pos - (me.ctx.outputLatency || 0) * RATE), was = tx.get(), next = { sent: typedBy(me, count(me.starts, heard)), fixed: typedBy(me, count(me.starts, me.pos + AHEAD)), left: Math.max(0, Math.ceil(me.seconds - heard / RATE)) };
+  if (me.at && me.at[count(me.starts, me.pos + AHEAD) - 1] === Infinity) next.closed = true;
+  if (Object.keys(next).some(k => next[k] !== was[k])) set(next);
+}
+/** Brings the sound still to come in line with what is in the box. One change at a time; the last one typed wins. */
+async function follow(me) {
+  if (me.busy || !me.at) return; me.busy = true;
+  try {
+    while (now === me && !me.cut && tx.get().phase === 'on' && !tx.get().closed) {
+      const typed = tx.get().typed; if (typed === me.typed || typed === me.refused) break;
+      const { text, at } = me.compose(typed); me.refused = typed;             // unless it works out below
+      if (text === me.text) { Object.assign(me, { typed, at, refused: null }); set({ full: false }); continue; }
+      const from = Math.round(me.pos + AHEAD), r = await voice.ask({ change: from, text });
+      if (now !== me || me.cut) break;
+      if (!r.sound) { if (text.length > me.text.length && typed.startsWith(me.typed)) set({ closed: true }); continue; }
+      if (r.seconds > me.limit) { set({ full: true }); continue; }
+      await ask('extend', r.seconds + 4);                                    // the longer time first, then the longer sound
+      const late = await new Promise(done => { me.answer = done; me.player.port.postMessage({ sound: r.sound, from }, [r.sound.buffer]); });
+      if (late) { set({ closed: true }); break; }
+      voice.keep(); Object.assign(me, { typed, text, at, starts: r.starts, seconds: r.seconds, refused: null }); set({ full: false }); progress(me);
+    }
+  } catch { set({ closed: true }); } finally { me.busy = false; }
+}
+/** What the operator has in the box while their message goes out. Letters already sent can't be changed. */
+export function type(typed) {
+  const t = tx.get(); if (t.phase === 'idle' || !typed.startsWith(t.typed.slice(0, t.fixed))) return;
+  set({ typed, full: false }); if (now) follow(now);
+}
+
+async function run(mode, hz, width, message, more) {
   if (now || tx.get().phase !== 'idle') throw new Error('Ragchew is already sending');
   const s = settings.get(); if (!s.sendOn) throw new Error('Sending is turned off in Settings');
-  const me = now = { why: '', cut: false }; let finished; const over = new Promise(done => { finished = done; });
+  const me = now = { why: '', cut: false, pos: 0, limit: s.limit, ...message }; let finished; const over = new Promise(done => { finished = done; });
   me.stop = (why, bad) => { if (me.cut) return; me.cut = true; me.why = why; me.bad = bad; if (me.gain) me.gain.gain.setTargetAtTime(0, me.ctx.currentTime, .003); set({ phase: 'stopping' }); if (me.asked) ask('unkey', why).catch(() => {}); finished(); };
-  set({ phase: 'starting', to, problem: '', stuck: false, seconds: 0 }); let beat = 0, played = 0, keyed = false;
+  set({ ...IDLE, phase: 'starting', problem: '', stuck: false, ...more }); let beat = 0, keyed = false;
   try {
-    const { sound, seconds } = await make(mode, hz, text);
+    const { sound, seconds, starts } = await voice.ask({ mode: mode === 'Test' ? mode : engineName(mode), hz, text: me.text });
     if (!sound) throw new Error(`Ragchew can't send ${mode}`);
     if (mode !== 'Test' && seconds > s.limit) throw new Error(`That would take ${clock(seconds)}, and your limit is ${clock(s.limit)}. Send it in shorter parts, or in a faster mode.`);
-    const ctx = me.ctx = new AudioContext({ sampleRate: 48000, sinkId: s.output, latencyHint: 'balanced' });
-    const buffer = new AudioBuffer({ length: sound.length, numberOfChannels: 1, sampleRate: 48000 }); buffer.copyToChannel(sound, 0);
-    const node = new AudioBufferSourceNode(ctx, { buffer }); me.gain = new GainNode(ctx, { gain: (settings.get().drive / 100) ** 2 }); node.connect(me.gain).connect(ctx.destination);
+    Object.assign(me, { seconds, starts, total: sound.length });
+    const ctx = me.ctx = new AudioContext({ sampleRate: RATE, sinkId: s.output, latencyHint: 'balanced' });
+    await ctx.audioWorklet.addModule('./player.js');
+    const node = me.player = new AudioWorkletNode(ctx, 'player', { numberOfInputs: 0, outputChannelCount: [1] }); me.gain = new GainNode(ctx, { gain: (settings.get().drive / 100) ** 2 }); node.connect(me.gain).connect(ctx.destination);
+    node.port.onmessage = ({ data }) => { if ('late' in data) return me.answer?.(data.late); me.pos = data.at; progress(me); if (data.done && !me.cut) { me.done = true; finished(); } };
+    node.onprocessorerror = () => me.stop('The sound output stopped', true);
+    node.port.postMessage({ sound }, [sound.buffer]);
     await Promise.race([ctx.resume(), sleep(3000)]);
     if (ctx.state !== 'running' || ctx.sinkId !== s.output) throw new Error("The sound output to the radio couldn't be opened");
     if (me.cut) throw new Error(me.why);
     deafen(true); me.deaf = true; me.asked = true;
-    await ask('key', { hz, width, seconds: seconds + 4 }); keyed = true;
+    await ask('key', { hz, width, seconds: seconds + 4, longest: mode === 'Test' ? undefined : s.limit + 4 }); keyed = true;
     if (!me.cut) {
       await sleep(80);                                                      // let the radio change over
-      const from = ctx.currentTime; let last = from, still = 0;
-      node.onended = () => { if (!me.cut) { played = seconds; finished(); } }; ctx.onstatechange = () => { if (ctx.state !== 'running') me.stop('The sound output stopped', true); };
-      if (!me.cut) { node.start(); set({ phase: 'on', seconds, since: Date.now() }); }
+      let last = ctx.currentTime, still = 0;
+      ctx.onstatechange = () => { if (ctx.state !== 'running') me.stop('The sound output stopped', true); };
+      if (!me.cut) { node.port.postMessage({ play: true }); set({ phase: 'on', left: Math.ceil(seconds) }); follow(me); }
       beat = setInterval(() => {
-        still = ctx.currentTime > last ? 0 : still + 1; last = ctx.currentTime; played = Math.min(seconds, last - from);
+        still = ctx.currentTime > last ? 0 : still + 1; last = ctx.currentTime;
         if (still > 3) me.stop('The sound output stopped', true); else ask('beat').catch(() => {});
       }, 500);
       await over;
       if (!me.cut) { await sleep(120 + (ctx.outputLatency || 0) * 1000); if (!me.cut) { me.cut = true; set({ phase: 'stopping' }); await ask('unkey', 'Finished').catch(() => {}); } }
     }
-    return { played, seconds, why: me.why, bad: me.bad };
-  } catch (e) { if (me.why && !me.bad) return { played: 0, seconds: 1, why: me.why }; throw e; }
+    return me;
+  } catch (e) { if (me.why && !me.bad) return Object.assign(me, { done: false }); e.typed = tx.get().typed; throw e; }
   finally {
     clearInterval(beat); if (me.asked && !keyed) ask('unkey').catch(() => {});
     if (keyed) await released;                                              // wait for the radio to be back on receive
-    me.ctx?.close().catch(() => {}); if (me.deaf) { await sleep(300); deafen(false); }
-    now = null; set({ phase: 'idle', to: null });
+    me.player?.port.postMessage({ stop: true }); me.ctx?.close().catch(() => {}); if (me.deaf) { await sleep(300); deafen(false); }
+    now = null; me.left = tx.get().typed; set(IDLE);
   }
 }
 export const clock = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
@@ -86,18 +132,22 @@ sending.onChange(m => {
 export const stop = () => now?.stop('Stopped');
 export const setDrive = drive => { settings.set({ drive }); if (now?.gain && !now.cut) now.gain.gain.setTargetAtTime((drive / 100) ** 2, now.ctx.currentTime, .02); };
 
-/** Sends a message and saves what went out. Resolves true if all of it did. */
-export async function send(text, to) {
-  const { mode, hz, call } = settings.get(), full = frame(text, to, call, mode), t = Date.now(); if (!full) return false;
+/**
+ * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.
+ * `chat` names the box, so more can be typed there meanwhile. `canned`: the text is Ragchew's own, so it isn't put back.
+ */
+export async function send(typed, to, chat, canned = false) {
+  const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
   try {
-    const r = await run(mode, hz, MODES[mode].width, full, to), all = r.played >= r.seconds;
-    // Roughly what was heard, if it was cut short.
-    if (r.played > 0) await messages.sent({ t, text: all ? full : `${full.slice(0, Math.floor(full.length * r.played / r.seconds))}… (stopped)`, call: to, mode, hz });
+    const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed });
+    const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;
+    if (n) await messages.sent({ t, text: r.done ? r.text : `${r.text.slice(0, n)}… (stopped)`, call: to, mode, hz });
     if (r.bad) set({ problem: `${r.why}. The message was cut short.` });
-    return all;
-  } catch (e) { set({ problem: e.message }); return false; }
+    // Whatever didn't go out stays in the box.
+    return r.left.slice(Math.max(canned ? typed.length : 0, r.done ? r.typed.length : typedBy(r, n))).replace(/^\s+/, '');
+  } catch (e) { set({ problem: e.message }); const left = e.typed || typed; return canned ? left.slice(typed.length).trimStart() : left; }
 }
-export async function sendTest() { try { const r = await run('Test', 1500, 31, `test de ${settings.get().call}`, null); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
+export async function sendTest() { try { const r = await run('Test', 1500, 31, { text: `test de ${settings.get().call}` }, { chat: 'test' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
 
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && now) { e.preventDefault(); e.stopPropagation(); stop(); } }, true);
 findOutputs(); navigator.mediaDevices.addEventListener('devicechange', findOutputs);

@@ -1,5 +1,6 @@
 import { Badge, Button, Group, ScrollArea, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
+import { ChatMenu } from './ChatMenu.jsx';
 import { HEARD, chat, open, search } from './messages.js';
 import { pick, rx } from './receiver.js';
 import { when } from './sessions.js';
@@ -32,7 +33,7 @@ export function Sidebar() {
         <Title order={2} size="sm" className="head">Chats</Title>
         <TextInput mx="md" mb="xs" size="sm" value={words} onChange={e => search(e.currentTarget.value)} leftSection={<IconSearch size={16} stroke={1.5} />} placeholder="Search calls and messages" aria-label="Search calls and messages" />
         <ScrollArea flex={1} scrollbars="y" type="auto"><div className="list">
-          {shown.map(c => { const w = when(c.t); return <Row key={c.call} current={view === c.call} title={c.call} badge={c.unread} side={w.day === 'Today' ? w.time : w.day} text={(c.me ? 'You: ' : '') + c.text.replace(/\s+/g, ' ')} onClick={() => open(c.call)} />; })}
+          {shown.map(c => { const w = when(c.t); return <div className="chat" key={c.call}><Row current={view === c.call} title={c.call} badge={c.unread} side={w.day === 'Today' ? w.time : w.day} text={(c.me ? 'You: ' : '') + c.text.replace(/\s+/g, ' ')} onClick={() => open(c.call)} /><ChatMenu call={c.call} className="more" /></div>; })}
           {!shown.length && <Text size="sm" c="dimmed" px="xs">{words.trim() ? 'No chats match that search.' : 'Chats appear here when Ragchew hears a clear callsign on the signal you picked.'}</Text>}</div>
         </ScrollArea>
       </section></nav>);

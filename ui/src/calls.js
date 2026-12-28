@@ -11,7 +11,13 @@ export function baseCall(text) {
 }
 // One wrong letter apart: probably the same station with a misprint.
 const near = (a, b) => a !== b && a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1;
-const same = (a, b) => a === b || near(a, b);
+/** Is `a` a callsign with its start or end missing? "KD0W" is a piece of "KD0WGB". */
+export const piece = (a, b) => !!a && !!b && a.length >= 3 && a.length < b.length && b.length - a.length <= 3 && (b.startsWith(a) || b.endsWith(a));
+// One letter lost or added in the middle.
+const slip = (a, b) => { const [s, l] = a.length < b.length ? [a, b] : [b, a]; return l.length - s.length === 1 && [...l].some((_, i) => l.slice(0, i) + l.slice(i + 1) === s); };
+/** Close enough to be one station, read badly once. */
+export const alike = (a, b) => near(a, b) || piece(a, b) || piece(b, a) || slip(a, b);
+const same = (a, b) => a === b || near(a, b) || piece(a, b) || piece(b, a);
 
 // Every "[TO] DE FROM". While text is still arriving, a call at the very end may be incomplete, so it waits.
 function signed(text, final) {
@@ -24,6 +30,10 @@ function signed(text, final) {
 }
 /** The last station to sign in this text, for labelling a signal. */
 export const lastSender = text => signed(text, false).at(-1)?.from ?? null;
+
+/** Does this text sign `call` more than once? Then it was hardly a misreading. */
+const count = (text, call) => (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).filter(t => baseCall(t) === call).length;
+export const repeats = (text, call) => count(text, call) > 1;
 
 /** Splits text where a second station starts signing, for when one answers before the decoder sees a gap. */
 export function turns(text) {
@@ -38,20 +48,32 @@ export function turns(text) {
 /**
  * { call, me, guess }: call is the chat it belongs in, or null if that isn't clear; me is true if the
  * operator sent it; guess is a callsign to suggest. `known` lists the callsigns that already have chats.
+ * `partner` is the station last heard on this same frequency; `talking` means the operator is in a contact with them.
  */
-export function whose(text, { mine = null, known = [], final = true } = {}) {
-  const all = signed(text, final), votes = new Map();
+export function whose(text, { mine = null, known = [], final = true, partner = null, talking = false } = {}) {
+  let all = signed(text, final); const votes = new Map();
   if (!all.length) {
     const seen = (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).map(baseCall).filter(c => c !== mine);
+    // In a contact, unsigned text on the same frequency is the rest of what they were saying, unless it names someone else.
+    if (partner && talking && seen.every(c => c === partner || alike(c, partner))) return { call: partner, me: false, guess: null };
     return { call: null, me: false, guess: seen.at(-1) ?? null };
   }
+  // A callsign cut short is the longer one it is part of, if that is signed here too. One read just once, and nearly that of
+  // the station already on this frequency, is that station.
+  const times = c => count(text, c), froms = [...new Set(all.map(s => s.from))];
+  const really = c => {
+    if (!c || c === mine) return c;
+    const whole = froms.filter(o => o !== mine && piece(c, o)).sort((a, b) => b.length - a.length)[0]; if (whole) c = whole;
+    return partner && c !== partner && partner !== mine && alike(c, partner) && times(c) < 2 ? partner : c;
+  };
+  all = all.map(s => ({ ...s, from: really(s.from) }));
   for (const s of all) votes.set(s.from, (votes.get(s.from) ?? 0) + 1);
   const ranked = [...votes].sort((a, b) => b[1] - a[1]), [first, second] = ranked;
   const old = ranked.find(([c]) => c === mine || known.includes(c))?.[0];
   let from = first[0], clear = !second || first[1] > second[1];
   if (!clear && old && ranked.every(([c]) => same(c, old))) { from = old; clear = true; }
   if (clear && first[1] === 1 && from !== old) {
-    const usual = [mine, ...known].find(c => c && near(c, from));      // a new call one letter off a familiar one
+    const usual = [mine, ...known].find(c => c && (near(c, from) || piece(from, c)));      // a new call one letter off a familiar one, or part of it
     if (usual) return { call: null, me: false, guess: usual === mine ? from : usual };
   }
   if (!clear) return { call: null, me: false, guess: from === mine ? null : from };

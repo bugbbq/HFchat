@@ -1,6 +1,7 @@
 import { ActionIcon, Badge, Button, Divider, Group, Menu, Text, Title } from '@mantine/core';
 import { IconChevronDown, IconMessages, IconMoon, IconNotebook, IconSettings, IconSun, IconUser } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { ChatDialogs } from './ChatMenu.jsx';
 import { OnAir } from './Composer.jsx';
 import { Logbook } from './Logbook.jsx';
 import { Receiver } from './Receiver.jsx';
@@ -53,6 +54,6 @@ export function App() {
       </header>
       <Receiver openSettings={() => show('radio')} />
       <main><Sidebar /><Thread openSettings={show} /></main>
-      <OnAir /><Settings tab={panel === 'log' ? null : panel} close={() => show(null)} /><Logbook opened={panel === 'log'} close={() => show(null)} openSettings={() => show('logging')} />
+      <OnAir /><ChatDialogs /><Settings tab={panel === 'log' ? null : panel} close={() => show(null)} /><Logbook opened={panel === 'log'} close={() => show(null)} openSettings={() => show('logging')} />
     </div>);
 }

@@ -1,5 +1,6 @@
-import { Alert, Anchor, Button, Checkbox, Group, Modal, Select, SimpleGrid, TextInput, Textarea } from '@mantine/core';
+import { Alert, Anchor, Button, Checkbox, Group, Select, SimpleGrid, TextInput, Textarea } from '@mantine/core';
 import { useEffect, useState } from 'react';
+import { Dialog } from './Dialog.jsx';
 import { baseCall } from './calls.js';
 import { refresh } from './messages.js';
 import { WrlLogbook } from './WrlLogbook.jsx';
@@ -41,7 +42,7 @@ export function LogContact({ session, call, close, openSettings }) {
     } catch (e) { fail("The contact wasn't logged")(e); setBusy(false); }
   }
   return (
-    <Modal opened={!!session} onClose={close} title="Log contact" size="lg" centered>{f && <form onSubmit={save}>
+    <Dialog opened={!!session} onClose={close} title="Log contact" size="lg" centered>{f && <form onSubmit={save}>
       {!mine && <Alert color="yellow" mb="md">Set your callsign first, so the log knows who made the contact. <Anchor component="button" type="button" size="sm" onClick={() => { close(); openSettings('station'); }}>Open settings</Anchor></Alert>}
       <SimpleGrid cols={3} spacing="md"><TextInput {...field('call', 'Callsign')} /><TextInput {...field('on', 'Start, UTC')} /><TextInput {...field('off', 'End, UTC')} />
         <Select {...field('band', 'Band', { data: BANDS, allowDeselect: false })} /><TextInput {...field('freq', 'Frequency, MHz')} /><Select {...field('mode', 'Mode', { data: Object.keys(MODES), allowDeselect: false })} />
@@ -50,5 +51,5 @@ export function LogContact({ session, call, close, openSettings }) {
       <Textarea {...field('notes', 'Notes', { mt: 'md', autosize: true, minRows: 2, maxLength: 2000 })} />
       <Group mt="md" gap="lg">{Object.entries(SITES).map(([s, name]) => <Checkbox key={s} label={keys[s] ? `Send to ${name}` : `${name}: not set up`} disabled={!keys[s]} checked={!!(keys[s] && to[s])} onChange={e => setTo({ ...to, [s]: e.currentTarget.checked })} />)}</Group>
       {toWrl && <WrlLogbook mt="md" value={book} error={errors.book} onChange={b => { setBook(b); setErrors({ ...errors, book: undefined }); }} />}
-      <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit" disabled={!mine} loading={busy}>Save contact</Button></Group></form>}</Modal>);
+      <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit" disabled={!mine} loading={busy}>Save contact</Button></Group></form>}</Dialog>);
 }

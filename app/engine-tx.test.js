@@ -43,3 +43,31 @@ test('JTTY', () => {
   const db = outside(s, 1500, 150); assert.ok(db < -40, `${db.toFixed(0)} dB outside the channel`);
 });
 test('refuses what it cannot send', () => { assert.equal(make('Nonsense', 1500, 'x').length, 0); });
+
+// Types a message a few letters at a time while it is on the air, as the app does, and returns the sound the radio would get.
+function typed(mode, hz, words, { ahead = .6, tail = ' k' } = {}) {
+  let text = words[0], sound = make(mode, hz, text + tail), said = text, late = 0; const got = [];
+  for (const w of words.slice(1)) {
+    const from = Math.round(sound.length - ahead * 48000 - (tail ? 0 : 0)), start = tx._tx_starts(0) >> 2, last = tx.HEAP32[start + said.length] ?? sound.length;
+    const at = Math.max(0, Math.min(from, last - Math.round(ahead * 48000))), n = tx.ccall('tx_change', 'number', ['string', 'number'], [said + w + tail, at]);
+    if (!n) { late++; continue; }
+    const p = tx._tx_sound() >> 2, next = new Float32Array(n); next.set(sound.subarray(0, at)); next.set(tx.HEAPF32.subarray(p, p + n - at), at);
+    let jump = 0; for (let i = Math.max(1, at - 200); i < Math.min(n, at + 200); i++) jump = Math.max(jump, Math.abs(next[i] - next[i - 1])); got.push(jump);
+    tx._tx_keep(); sound = next; said += w;
+  }
+  return { sound, said, late, jump: Math.max(0, ...got) };
+}
+for (const mode of ['PSK31', 'PSK63', 'JTTY', 'Olivia-8/250', 'Olivia-16/500', 'Contestia-8/500']) test(`${mode}: typing while sending`, () => {
+  const words = ['W4XAB de W9XYZ HELLO RUTH', ', NI', 'CE TO MEET Y', 'OU. THE R', 'IG', ' IS AN FTDX10', ' AND', ' IT RAINS HERE', ' TODAY 73'], tail = mode === 'JTTY' ? '' : ' k';
+  const { sound, said, late, jump } = typed(mode, 1500, mode === 'JTTY' ? words.map(w => w.toUpperCase()) : words, { tail }), want = (said + tail);
+  assert.equal(late, 0); assert.ok(jump < .35, `a jump of ${jump} at a join`);
+  const got = read(mode, 1500, sound).replace(/\s+/g, ' '), flat = mode.startsWith('C') ? want.toUpperCase() : want; assert.ok(got.includes(flat), got);
+  if (mode !== 'JTTY') assert.deepEqual(sound.length, make(mode, 1500, want).length);
+});
+test('a change that comes too late is refused, and leaves the message as it was', () => {
+  for (const mode of ['PSK31', 'JTTY', 'Olivia-8/250']) {
+    const s = make(mode, 1500, 'W4XAB DE W9XYZ HELLO THERE'), change = (t, at) => tx.ccall('tx_change', 'number', ['string', 'number'], [t, at]);
+    assert.equal(change('W4XAB DE K1ABC HELLO THERE', Math.round(s.length * .8)), 0, mode); assert.equal(change('W4XAB DE W9XYZ HELLO THERE AND MORE', s.length - 10), 0, mode); assert.equal(change('', 100), 0);
+    assert.ok(change('W4XAB DE W9XYZ HELLO', Math.round(s.length * .3)) > 0, mode);
+  }
+});

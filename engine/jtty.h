@@ -286,10 +286,12 @@ inline std::string normal(const std::string& text) {
   while (!s.empty() && s.back() == ' ') s.pop_back();
   return s;
 }
-/** One message of up to 80 characters, in as few frames as possible. */
-inline std::vector<uint64_t> packOne(const std::string& s) {
+/** One frame, and the stretch of text it carries. */
+struct Piece { uint64_t frame; size_t at, next; };
+/** One message of up to 80 characters, in as few frames as possible, from the letter `from` on. */
+inline std::vector<Piece> packOne(const std::string& s, size_t from = 0) {
   struct Step { int frames; size_t next; uint32_t word; bool code; }; size_t n = s.size(); std::vector<Step> best(n + 1, {0, n, 0, false});
-  for (size_t at = n; at-- > 0;) {                                      // best way to send everything from here to the end
+  for (size_t at = n; at-- > from;) {                                   // best way to send everything from here to the end
     uint32_t w = 0; for (size_t i = 0; i < 5; i++) w = w << 6 | uint32_t(strchr(TEXT, at + i < n ? s[at + i] : ' ') - TEXT);
     size_t to = std::min(n, at + 5); Step b{1 + best[to].frames, to, w << 2 | 3, false};
     if (at == 0 || s[at - 1] == ' ') for (size_t end = at + 1; end <= std::min(n, at + 16); end++) if (end == n || s[end] == ' ') {
@@ -299,18 +301,34 @@ inline std::vector<uint64_t> packOne(const std::string& s) {
     }
     best[at] = b;
   }
-  std::vector<uint64_t> out; for (size_t at = 0; at < n; at = best[at].next) out.push_back(uint64_t(best[at].word) << 2 | (best[at].next >= n));
+  std::vector<Piece> out; for (size_t at = from; at < n; at = best[at].next) out.push_back({uint64_t(best[at].word) << 2 | (best[at].next >= n), at, best[at].next});
   return out;
 }
-/** Text of any length, as messages of up to 80 characters sent back to back, divided between words. */
-inline std::vector<uint64_t> pack(const std::string& text) {
-  std::string s = normal(text); std::vector<uint64_t> out;
-  while (!s.empty()) {
-    size_t cut = s.size();
-    if (cut > kLongest) { cut = s.rfind(' ', kLongest); if (cut == std::string::npos || cut < 40) cut = kLongest; }
-    auto f = packOne(s.substr(0, cut)); out.insert(out.end(), f.begin(), f.end());
-    s.erase(0, cut); if (!s.empty() && s[0] == ' ') s.erase(0, 1);
+/**
+ * Text of any length, as messages of up to 80 characters sent back to back, divided between words. `sent` holds frames that are
+ * already on the air, which stay as they are; the rest follows on from them. Empty if it can't.
+ */
+inline std::vector<Piece> plan(const std::string& s, std::vector<Piece> sent = {}) {
+  size_t from = sent.empty() ? 0 : sent.back().next, begin = from;      // begin: where the message under way starts
+  if (from > s.size()) return {};
+  if (!sent.empty() && !(sent.back().frame & 1)) {
+    if (from == s.size()) return {};                                    // a message must end with a frame that says so
+    for (size_t i = sent.size(); i-- > 0 && !(i + 1 < sent.size() && sent[i].frame & 1);) begin = sent[i].at;
   }
+  while (from < s.size()) {
+    if (from == begin && s[from] == ' ') { begin = ++from; continue; }
+    size_t cut = s.size();
+    if (cut - begin > kLongest) { size_t gap = s.rfind(' ', begin + kLongest); cut = gap == std::string::npos || gap < begin + 40 || gap <= from ? begin + kLongest : gap; }
+    for (Piece p : packOne(s.substr(begin, cut - begin), from - begin)) sent.push_back({p.frame, p.at + begin, p.next + begin});
+    begin = from = cut;
+  }
+  return sent;
+}
+inline std::vector<uint64_t> frames(const std::vector<Piece>& p) { std::vector<uint64_t> out; for (auto& x : p) out.push_back(x.frame); return out; }
+inline std::vector<uint64_t> pack(const std::string& text) { return frames(plan(normal(text))); }
+inline std::vector<int> starts(const std::vector<Piece>& pieces, size_t letters) {
+  std::vector<int> out(letters); size_t i = 0;
+  for (size_t f = 0; f < pieces.size(); f++) for (; i < letters && (i < pieces[f].next || f + 1 == pieces.size()); i++) out[i] = int(f) * kFrame * kSym;
   return out;
 }
 inline std::vector<double> modulate(const std::vector<uint64_t>& frames, double centre) {
@@ -338,7 +356,7 @@ class JttyModem : public Modem {
  public:
   JttyModem(double c) : centre(c) { band.low = std::max(100.0, c - 100); band.high = c + 100; }
 #ifndef RX_ONLY
-  std::vector<double> modulate(const std::string& t) override { return jtty::modulate(jtty::pack(t), centre); }
+  std::vector<double> modulate(const std::string& t, std::vector<int>* starts = nullptr) override { auto p = jtty::plan(jtty::normal(t)); if (starts) *starts = jtty::starts(p, t.size()); return jtty::modulate(jtty::frames(p), centre); }
 #endif
   std::string feed(const double* x, size_t n) override {
     band.feed(x, n);

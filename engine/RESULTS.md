@@ -125,3 +125,18 @@ only as test tools. Input was the sound the app's `engine-tx.wasm` makes.
 - Whole app, simulated radio and sound cable: a CQ and an 85-character-plus message split in two were read by `rjtty`; `sjtty`'s signals were
   read into the right chat.
 - `scantest jtty`: another mode was sometimes shown on top of a JTTY signal (5 in 40 runs). Now 0 in 40.
+
+## Letters lost when a PSK signal stops dead, 2026-12-28
+
+PSK31, "... BTU AI4ZD de KD0WGB", 150 to 300 runs each. Share with the last callsign cut short, before and after judging each held letter
+by the steadiness of its own symbols:
+
+| Sender's closing tone | S/N in 2500 Hz | Before | After |
+|---|---|---|---|
+| none | 10 dB | 38% | 0% |
+| none | -5 dB | 54% | 2% |
+| none | -8 dB | 70% | 18% |
+| 8 symbols | -8 dB | 22% | 1% |
+| 32 symbols (fldigi) | any of these | 0% | 0% |
+
+Weak, fading and empty-band results with the same seeds are equal or slightly better.

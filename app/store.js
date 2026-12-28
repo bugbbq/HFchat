@@ -24,6 +24,7 @@ export class Store {
       bands: q('SELECT DISTINCT band FROM messages WHERE call = ? AND band IS NOT NULL'),
       find: q("SELECT DISTINCT call FROM messages WHERE call IS NOT NULL AND (call LIKE ?1 ESCAPE '!' OR text LIKE ?1 ESCAPE '!')"),
       move: q('UPDATE messages SET call = ?, guess = NULL, unread = 0 WHERE id = ?'),
+      moveChat: q('UPDATE messages SET call = ?, guess = NULL WHERE call = ?'),
       seen: q('UPDATE messages SET unread = 0 WHERE call = ? AND unread'),
       remove: q('DELETE FROM messages WHERE id = ?'),
       removeChat: q('DELETE FROM messages WHERE call = ?'),
@@ -45,6 +46,7 @@ export class Store {
   bands(call) { return this.q.bands.all(text(call, 16)).map(r => r.band); }
   find(words) { return this.q.find.all(`%${String(words).slice(0, 200).replace(/[!%_]/g, '!$&')}%`).map(r => r.call); }
   move(id, call) { this.q.move.run(text(call, 16), text(id, 64)); }
+  moveChat(from, to) { if (!text(from, 16)?.trim() || !text(to, 16)?.trim()) throw new Error('A callsign is missing'); this.q.moveChat.run(text(to, 16), text(from, 16)); }
   seen(call) { this.q.seen.run(text(call, 16)); }
   remove(id) { this.q.remove.run(text(id, 64)); }
   removeChat(call) { this.q.removeChat.run(text(call, 16)); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }

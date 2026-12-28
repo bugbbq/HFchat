@@ -30,3 +30,8 @@ test('chats span bands, survive a restart, and go only when deleted', t => {
   s.close();
   assert.ok(!readFileSync(file).includes('on forty'), 'deleted text is really gone from the file');
 });
+test('a whole chat can join another', () => {
+  const s = new Store(':memory:'), m = (id, call, t) => s.save({ id, t, call, me: false, text: id });
+  m('a', 'KD0WGB', 1); m('b', 'KD0W', 2); m('c', 'KD0WGB', 3); m('d', 'W4XAB', 4); s.moveChat('KD0W', 'KD0WGB');
+  assert.deepEqual(s.thread('KD0WGB').map(x => x.id), ['a', 'b', 'c']); assert.deepEqual(s.chats().map(c => c.call), ['W4XAB', 'KD0WGB']); assert.throws(() => s.moveChat('KD0WGB', '')); s.close();
+});

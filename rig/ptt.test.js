@@ -32,6 +32,11 @@ test('keys, then releases on request', async t => {
   for (const vfo of [0, 1]) { const r = await radio(t, { vfo }), p = make(t, r); await p.key(5); assert.ok(r.on); await p.release('Stopped'); assert.equal(r.on, false); assert.equal(p.held, false);
     assert.deepEqual(p.said, [{ on: true }, { on: false, why: 'Stopped' }, { off: true }]); assert.ok(r.heard.includes(vfo ? '+T currVFO 1' : '+T 1')); }
 });
+test('a message can grow, but not past the longest allowed at the start', async t => {
+  const r = await radio(t), p = make(t, r), t0 = Date.now(); await p.key(.4, .9); p.extend(.7); await sleep(550); assert.equal(p.held, true, 'the longer time counts');
+  p.extend(60); await until(() => !p.held); const took = Date.now() - t0; assert.ok(took > 800 && took < 1500, `${took} ms`); assert.match(p.said[1].why, /time limit/);
+  const q = make(t, r); await q.key(.4); q.extend(60); const t1 = Date.now(); await until(() => !q.held); assert.ok(Date.now() - t1 < 1000); q.extend(5); assert.equal(q.held, false); assert.equal(r.on, false);
+});
 test('releases when the time is up', async t => { const r = await radio(t), p = make(t, r); await p.key(.3); await until(() => !p.held); assert.equal(r.on, false); assert.match(p.said[1].why, /time limit/); });
 test('releases when Ragchew freezes', async t => { const r = await radio(t), p = make(t, r); await p.key(60); p.beating = false; await until(() => !p.held); assert.equal(r.on, false); assert.match(p.said[1].why, /responding/); });
 test('releases after losing the connection, once it is back', async t => {

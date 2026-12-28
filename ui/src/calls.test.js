@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { baseCall, lastSender, turns, whose } from './calls.js';
+import { alike, baseCall, lastSender, piece, turns, whose } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -49,4 +49,23 @@ test('calls without DE, as JTTY sends them', () => {
 });
 test('label shows whoever signed last', () => {
   assert.equal(lastSender('CQ de W4XAB k  W4XAB de K7XDE hello'), 'K7XDE'); assert.equal(lastSender('CQ de W4X'), null); assert.equal(lastSender('hi'), null);
+});
+test('a callsign cut short stays with the station you are working', () => {
+  const on = { mine: 'AI4ZD', known: ['KD0WGB', 'KD0W'], partner: 'KD0WGB', talking: true };                        // from a real contact
+  assert.deepEqual(who('v6.10.0.290\n  Antenna  : COMET CHA250-HD\nMy QSL is OK via QRZ OR DIRECT\n\nBTU AI4ZD de KD0W', on), ['KD0WGB', false, null]);
+  for (const c of ['KD0WG', 'D0WGB', 'KD0WGA', 'KD0WB', 'KD0WGBE']) assert.equal(who(`AI4ZD de ${c}`, on)[0], 'KD0WGB', c);
+  assert.equal(who('AI4ZD de KD0WGB KD0WGB k', { ...on, partner: 'KD0W' })[0], 'KD0WGB');
+  assert.deepEqual(who('Radio : KENWOOD TS-990S 30 WATTS, aSo', on), ['KD0WGB', false, null]);
+  assert.deepEqual(who('AI4ZD de KD0', on), ['KD0WGB', false, null]);
+  assert.deepEqual(who('CQ de KD0W de KD0WGB k'), ['KD0WGB', false, null]);
+  assert.deepEqual(turns('AI4ZD de KD0W hello AI4ZD de KD0WGB k'), ['AI4ZD de KD0W hello AI4ZD de KD0WGB k']);
+});
+test('another station on the frequency is still another station', () => {
+  const on = { mine: 'AI4ZD', known: ['KD0WGB'], partner: 'KD0WGB', talking: true };
+  assert.deepEqual(who('AI4ZD de W4XAB', on), ['W4XAB', false, null]);
+  assert.deepEqual(who('CQ CQ de KD0W KD0W CQ de KD0W pse k', on), ['KD0W', false, null]);
+  assert.deepEqual(who('599 W4XAB name is Bob', on), [null, false, 'W4XAB']);
+  assert.deepEqual(who('name is Bob', { ...on, talking: false }), [null, false, null]);
+  assert.deepEqual(who('CQ de KD0W', { known: ['KD0WGB'] }), [null, false, 'KD0WGB']);
+  assert.ok(piece('KD0W', 'KD0WGB') && !piece('KD0WGB', 'KD0W') && !alike('W4XAB', 'K1ABC'));
 });
