@@ -247,11 +247,70 @@ class Band {
 };
 
 #ifndef RX_ONLY
-// For tests only.
+constexpr size_t kLongest = 80;                          // characters in one message; receivers cut off the rest
+/** The one-frame codes a piece of text can use, whole: callsigns and CQs, set phrases, numbers, grids, reports. */
+inline std::vector<uint32_t> codes(const std::string& s) {
+  std::vector<uint32_t> out; const std::string A = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", D = A.substr(1);
+  auto offer = [&](uint32_t w) { if (words(uint64_t(w) << 2) == s) out.push_back(w); };          // must read back exactly
+  auto call = [&](std::string c, uint32_t n2, uint32_t i2) {
+    if (c.size() < 3 || c.size() > 6 || c.find(' ') != std::string::npos) return;
+    if (!isdigit(c[2])) c = " " + c; c.resize(std::max<size_t>(c.size(), 6), ' ');
+    if (c.size() > 6 || A.find(c[0]) == std::string::npos || D.find(c[1]) == std::string::npos || !isdigit(c[2])) return;
+    if (!isalpha(c[1]) && !isalpha(c[0])) return;
+    uint32_t n = uint32_t(A.find(c[0]) * 36 + D.find(c[1])) * 10 + (c[2] - '0');
+    for (int i = 3; i < 6; i++) { if (c[i] != ' ' && !isalpha(c[i])) return; n = n * 27 + (c[i] == ' ' ? 0 : c[i] - 'A' + 1); }
+    offer((n + 6257896u) << 4 | n2 << 2 | i2);
+  };
+  size_t n = s.size(); auto starts = [&](const char* p) { return s.rfind(p, 0) == 0; };
+  auto ends = [&](const std::string& p) { return n > p.size() && s.compare(n - p.size(), p.size(), p) == 0; };
+  call(s, 1, 0);
+  if (ends(" CQ")) { if (starts("CQ ")) call(s.substr(3, n - 6), 0, 0); if (starts("TU ")) call(s.substr(3, n - 6), 2, 0); }
+  if (ends(" TU")) call(s.substr(0, n - 3), 3, 0);
+  if (ends(" AGN?")) call(s.substr(0, n - 5), 0, 1);
+  if (starts("TU NOW ")) call(s.substr(7), 1, 1);
+  for (uint32_t i = 0; i < 18; i++) if (s == PHRASE[i]) offer(i << 21 | 4u << 2 | 2);
+  uint32_t full = starts("599 "); std::string t = full ? s.substr(4) : s; size_t m = t.size();
+  if (m && m < 7 && t.find_first_not_of("0123456789") == std::string::npos && std::stoul(t) < 131072) offer(full << 31 | 7u << 27 | uint32_t(std::stoul(t)) << 10 | 2);
+  if (full && (m == 2 || m == 3) && t.find_first_not_of(D) == std::string::npos && t.find_first_not_of("0123456789") != std::string::npos) {
+    uint32_t v = 0; for (char c : t) v = v * 36 + uint32_t(D.find(c)); offer(full << 31 | 3u << 27 | uint32_t(m == 3) << 26 | v << 10 | 1u << 2 | 2);
+  }
+  if (m == 4 && t[0] >= 'A' && t[0] <= 'R' && t[1] >= 'A' && t[1] <= 'R' && isdigit(t[2]) && isdigit(t[3]))
+    offer(1u << 28 | full << 27 | uint32_t(((t[0] - 'A') * 18 + t[1] - 'A') * 100 + (t[2] - '0') * 10 + t[3] - '0') << 12 | 4u << 2 | 2);
+  size_t gap = s.find(' ');
+  if (gap == 2 || gap == 3) { unsigned count = unsigned(atoi(s.c_str())), cls = unsigned(s[gap - 1] - 'A'); if (count && count < 33 && cls < 6) for (uint32_t i = 0; i < 86; i++) if (s.substr(gap + 1) == SECTION[i]) offer(1u << 29 | count << 23 | cls << 20 | (i + 1) << 13 | 2u << 2 | 2); }
+  return out;
+}
+/** Capitals, single spaces, and "#" for anything JTTY has no letter for. */
+inline std::string normal(const std::string& text) {
+  std::string s; for (unsigned char u : text) { char c = char(toupper(u)); if (isspace(u)) c = ' '; else if (!strchr(TEXT, c)) c = '#'; if (c != ' ' || (!s.empty() && s.back() != ' ')) s += c; }
+  while (!s.empty() && s.back() == ' ') s.pop_back();
+  return s;
+}
+/** One message of up to 80 characters, in as few frames as possible. */
+inline std::vector<uint64_t> packOne(const std::string& s) {
+  struct Step { int frames; size_t next; uint32_t word; bool code; }; size_t n = s.size(); std::vector<Step> best(n + 1, {0, n, 0, false});
+  for (size_t at = n; at-- > 0;) {                                      // best way to send everything from here to the end
+    uint32_t w = 0; for (size_t i = 0; i < 5; i++) w = w << 6 | uint32_t(strchr(TEXT, at + i < n ? s[at + i] : ' ') - TEXT);
+    size_t to = std::min(n, at + 5); Step b{1 + best[to].frames, to, w << 2 | 3, false};
+    if (at == 0 || s[at - 1] == ' ') for (size_t end = at + 1; end <= std::min(n, at + 16); end++) if (end == n || s[end] == ' ') {
+      std::vector<uint32_t> c = codes(s.substr(at, end - at)); if (c.empty()) continue;
+      size_t next = std::min(n, end + 1); int f = 1 + best[next].frames;    // receivers put a space after a code themselves
+      if (f < b.frames || (f == b.frames && (!b.code || next > b.next))) b = {f, next, c[0], true};
+    }
+    best[at] = b;
+  }
+  std::vector<uint64_t> out; for (size_t at = 0; at < n; at = best[at].next) out.push_back(uint64_t(best[at].word) << 2 | (best[at].next >= n));
+  return out;
+}
+/** Text of any length, as messages of up to 80 characters sent back to back, divided between words. */
 inline std::vector<uint64_t> pack(const std::string& text) {
-  std::string s = text; for (char& c : s) { c = char(toupper(c)); if (!strchr(TEXT, c)) c = '#'; } while (s.size() % 5) s += ' ';
-  std::vector<uint64_t> out;
-  for (size_t i = 0; i < s.size(); i += 5) { uint64_t w = 0; for (int j = 0; j < 5; j++) w = w << 6 | uint64_t(strchr(TEXT, s[i + j]) - TEXT); out.push_back((w << 2 | 3) << 2 | (i + 5 >= s.size())); }
+  std::string s = normal(text); std::vector<uint64_t> out;
+  while (!s.empty()) {
+    size_t cut = s.size();
+    if (cut > kLongest) { cut = s.rfind(' ', kLongest); if (cut == std::string::npos || cut < 40) cut = kLongest; }
+    auto f = packOne(s.substr(0, cut)); out.insert(out.end(), f.begin(), f.end());
+    s.erase(0, cut); if (!s.empty() && s[0] == ' ') s.erase(0, 1);
+  }
   return out;
 }
 inline std::vector<double> modulate(const std::vector<uint64_t>& frames, double centre) {

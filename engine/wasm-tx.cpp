@@ -23,13 +23,14 @@ int tx_make(const char* mode, double hz, const char* text) {
       for (int i = 0; i < 8 * int(kRate); i++) x.push_back(std::cos(kTwoPi * hz * i / kRate));
       m = "PSK31"; x.insert(x.end(), 800, 0);
     }
-    if (m == "JTTY" || strlen(text) > 4000) return 0;
+    if (strlen(text) > 4000) return 0;
     // Receivers average over several blocks, so the last one is the weakest. A blank one after the text protects its end.
     int tones = 0; std::string t = text; if (sscanf(m.c_str(), "%*[^-]-%d/", &tones) == 1) { size_t n = size_t(std::lround(std::log2(tones))); t.resize((t.size() + n - 1) / n * n + n, ' '); }
     auto y = makeModem(m, hz)->modulate(t); x.insert(x.end(), y.begin(), y.end());
   } catch (const std::exception&) { return 0; }
   double top = 1e-9; for (double v : x) top = std::max(top, std::fabs(v));
-  size_t fade = std::min<size_t>(80, x.size() / 2);     // 10 ms, so it starts and ends without a click
+  if (x.empty()) return 0;
+  size_t fade = std::min<size_t>(m == "JTTY" ? 32 : 80, x.size() / 2);   // 10 ms, or JTTY's own 4 ms, so it starts and ends without a click
   for (double& v : x) v /= top;
   for (size_t i = 0; i < fade; i++) { double w = .5 - .5 * std::cos(kTwoPi / 2 * i / fade); x[i] *= w; x[x.size() - 1 - i] *= w; }
   upsample(x); return int(sound.size());

@@ -24,11 +24,22 @@ function outside(sound, hz, half) {
 }
 for (const [mode, half] of [['PSK31', 60], ['PSK63', 120], ['Olivia-8/250', 250], ['Olivia-8/500', 500], ['Olivia-16/500', 400], ['Contestia-8/250', 250], ['Contestia-8/500', 500]]) test(mode, () => {
   for (const hz of [700, 1500, 2400]) for (const text of ['W4XAB de N0CALL Hello there, 73! How is the weather? k', 'CQ CQ de N0CALL N0CALL pse k', 'a de N0CALL xk']) {
-    // The receiver sometimes adds a stray letter or two after a signal ends; what was sent must all be there first.
-    const want = mode.startsWith('C') ? text.toUpperCase() : text, got = read(mode, hz, make(mode, hz, text)); assert.equal(got.slice(0, want.length), want);
+    // The receiver sometimes reads stray letters from the noise before or after a signal; what was sent must be there whole.
+    const want = mode.startsWith('C') ? text.toUpperCase() : text, got = read(mode, hz, make(mode, hz, text)); assert.ok(got.includes(want), got);
   }
   const s = make(mode, 1500, 'CQ CQ de N0CALL N0CALL pse k, and some more text to measure'); let top = 0; for (const v of s) top = Math.max(top, Math.abs(v)); assert.ok(top > .8 && top < .96, `peak ${top}`); assert.ok(Math.abs(s[0]) < .01 && Math.abs(s.at(-1)) < .01);
   const db = outside(s, 1500, half); assert.ok(db < -40, `${db.toFixed(0)} dB outside the channel`);
 });
-test('the test signal: a tone, then the callsign', () => { const s = make('Test', 1500, 'test de N0CALL'); assert.ok(s.length / 48000 > 11 && s.length / 48000 < 18); assert.equal(read('PSK31', 1500, s.subarray(48000 * 8.1)), 'test de N0CALL'); });
-test('refuses what it cannot send', () => { assert.equal(make('JTTY', 1500, 'x').length, 0); assert.equal(make('Nonsense', 1500, 'x').length, 0); });
+test('the test signal: a tone, then the callsign', () => { const s = make('Test', 1500, 'test de N0CALL'); assert.ok(s.length / 48000 > 11 && s.length / 48000 < 18); assert.match(read('PSK31', 1500, s.subarray(48000 * 8.1)), /^test de N0CALL/); });
+test('JTTY', () => {
+  // The first line of each is checked against WSJT-X's own sound and receiver in engine/RESULTS.md.
+  for (const hz of [700, 1500, 2400]) for (const text of ['CQ W9XYZ CQ', 'W4XAB DE W9XYZ HI RUTH, FN42 HERE. 599 123', 'TU W4XAB CQ', '32F NB AGN? 1D EMA K1ABC', 'HELLO', 'W9XYZ/P DE N0CALL 007'])
+    assert.equal(read('JTTY', hz, make('JTTY', hz, text)), text);
+  assert.equal(make('JTTY', 1500, 'cq w9xyz cq').length, 59 * .032 * 48000);                                   // one frame
+  const long = 'W4XAB DE W9XYZ ' + 'THE QUICK BROWN FOX JUMPS OVER 13 LAZY DOGS. '.repeat(5).trim(), got = read('JTTY', 1500, make('JTTY', 1500, long)).split('\n');
+  assert.equal(got.map(s => s.trim()).join(' '), long); assert.ok(got.length > 2 && got.every(s => s.length <= 80), 'split into messages of 80 characters');
+  assert.equal(make('JTTY', 1500, '   ').length, 0);
+  const s = make('JTTY', 1500, long); let top = 0; for (const v of s) top = Math.max(top, Math.abs(v)); assert.ok(top > .8 && top < .96, `peak ${top}`); assert.ok(Math.abs(s[0]) < .01 && Math.abs(s.at(-1)) < .01);
+  const db = outside(s, 1500, 150); assert.ok(db < -40, `${db.toFixed(0)} dB outside the channel`);
+});
+test('refuses what it cannot send', () => { assert.equal(make('Nonsense', 1500, 'x').length, 0); });

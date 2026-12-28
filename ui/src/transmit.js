@@ -4,18 +4,13 @@ import * as messages from './messages.js';
 import { MODES, engineName } from './modes.js';
 import { PRACTICE, deafen, rx } from './receiver.js';
 import { ask, createStore, settings } from './store.js';
+import { cq, frame } from './wording.js';
 import { txProblem } from '../../rig/bands.js';
 
 export const tx = createStore({ outputs: [], phase: 'idle', to: null, seconds: 0, since: 0, problem: '', stuck: false });   // phase: idle, starting, on, stopping
-const set = tx.set, clean = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\s+/g, ' ').trim().replace(/[^\x20-\x7e]/g, '?');
+const set = tx.set;
 
-/** The message as it goes out: who it's for, who it's from, and "k" for "your turn". Text that already signs itself is left alone. */
-export function frame(text, to, mine) {
-  text = clean(text); if (!text) return '';
-  if (new RegExp(`(^|\\s)DE\\s+${mine}(\\s|$)`, 'i').test(text)) return text;
-  return to ? `${to} de ${mine} ${text} k` : `${text} de ${mine} k`;
-}
-export const cq = mine => `CQ CQ CQ de ${mine} ${mine} ${mine} pse k`;
+export { cq, frame };
 
 const worker = new Worker('./sender.js', { type: 'module' }), waiting = new Map(); let asked = 0;
 const ready = new Promise(done => { worker.onmessage = ({ data }) => { if (data.ready) return done(); waiting.get(data.id)?.(data); waiting.delete(data.id); }; });
@@ -34,7 +29,6 @@ export function blocked(s, r, t) {
   if (!s.sendOn) return { why: 'Sending is turned off', setup: 'transmit' };
   if (!s.call) return { why: 'Set your callsign to send', setup: 'station' };
   if (!t.outputs.some(d => d.id === s.output)) return { why: s.output ? "The sound output to the radio isn't connected" : 'Choose the sound output to the radio', setup: 'transmit' };
-  if (s.mode === 'JTTY') return { why: 'Ragchew can read JTTY but not send it yet' };
   if (PRACTICE[r.source]) return { why: 'Choose your radio as the sound input to send', setup: 'radio' };
   const why = txProblem(r.rig, s.hz, MODES[s.mode].width); return why ? { why } : null;
 }
@@ -94,7 +88,7 @@ export const setDrive = drive => { settings.set({ drive }); if (now?.gain && !no
 
 /** Sends a message and saves what went out. Resolves true if all of it did. */
 export async function send(text, to) {
-  const { mode, hz, call } = settings.get(), full = frame(text, to, call), t = Date.now(); if (!full) return false;
+  const { mode, hz, call } = settings.get(), full = frame(text, to, call, mode), t = Date.now(); if (!full) return false;
   try {
     const r = await run(mode, hz, MODES[mode].width, full, to), all = r.played >= r.seconds;
     // Roughly what was heard, if it was cut short.

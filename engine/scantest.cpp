@@ -57,6 +57,15 @@ int main(int argc, char** argv) {
     std::vector<double> x; add(x, m, 1300, 4 + shift * .37, 30, "CQ CQ CQ de W4XAB W4XAB W4XAB pse k. CQ CQ de W4XAB k"); auto r = scan(x, cpu); double hz = r.empty() ? 0 : r.begin()->second.hz;
     bool ok = r.size() == 1 && std::fabs(hz - 1300) < 8; printf("%s very strong %s: %zu signals at %.0f Hz\n", ok ? "ok  " : "FAIL", m, r.size(), hz); if (!ok) bad = 1;
   }
+  if (what == "jtty") {                                                // nothing else may be left showing on top of a JTTY signal
+    int left = 0, runs = 40; const char* say[] = {"W9XYZ DE W4XAB HI, NAME IS RUTH. QTH FN42", "CQ W4XAB CQ", "W9XYZ DE W4XAB THE ANTENNA HERE IS A DIPOLE AT 30 FT AND IT IS RAINING. HOW IS IT THERE? 73 TO ALL OF YOU"};
+    for (int r = 0; r < runs; r++) {
+      std::vector<double> x; add(x, "JTTY", 1000 + r * 7.3, 4 + r * .11, r % 4 * 8 - 4, say[r % 3]); add(x, "PSK31", 1000 + r * 7.3 + 160, 2, 6, "CQ CQ de W1AAA W1AAA W1AAA pse k"); x.resize(x.size() + 24000);
+      auto o = scan(x, cpu); int extra = 0; bool jt = false, psk = false; for (auto& [id, q] : o) { bool on = std::fabs(q.hz - 1000 - r * 7.3) < 80; jt |= on && q.mode == "JTTY"; psk |= q.mode == "PSK31" && !on; extra += on && q.mode != "JTTY" && q.mode != "Gone"; }
+      left += extra; if (!jt || !psk) { printf("FAIL run %d: a station was missed\n", r); bad = 1; }
+    }
+    printf("%s JTTY: %d wrong labels left in %d runs\n", left ? "FAIL" : "ok  ", left, runs); bad |= left > 0;
+  }
   if (what == "noise") { std::vector<double> x(size_t(kRate) * 300); auto r = scan(x, cpu); printf("noise: %zu false signals in 5 minutes, %.0f%% of a core\n", r.size(), cpu); for (auto& [id, o] : r) printf("  %s %.0f %s\n", o.mode.c_str(), o.hz, o.text.c_str()); bad = !r.empty(); }
   return bad ? 1 : 0;
 }

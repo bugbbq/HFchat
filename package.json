@@ -10,9 +10,9 @@
     "start": "vite build ui && electron .",
     "package": "vite build ui && node app/package.js",
     "rig": "node rig/watch.js",
-    "test": "node --test rig/rig.test.js rig/ptt.test.js app/engine-tx.test.js app/engine.test.js app/store.test.js app/upload.test.js ui/src/calls.test.js ui/src/sessions.test.js"
+    "test": "node --test rig/rig.test.js rig/ptt.test.js app/engine-tx.test.js app/engine.test.js app/store.test.js app/upload.test.js ui/src/wording.test.js ui/src/calls.test.js ui/src/sessions.test.js"
   },
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Casual chat for amateur radio digital modes",
   "main": "app/main.js",
   "devDependencies": {

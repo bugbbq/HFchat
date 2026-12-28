@@ -3,8 +3,8 @@
 #pragma once
 #include <map>
 
-/** One signal on the waterfall. `fresh` is text not yet collected. */
-struct Signal { int id; std::string mode; double hz; bool on; double last; std::string fresh; bool changed; };
+/** One signal on the waterfall. `fresh` is text not yet collected. Mode "Gone": a wrong guess, to be taken off the waterfall. */
+struct Signal { int id; std::string mode; double hz; bool on; double last; std::string fresh; bool changed; double since; };
 
 class Scanner {
   static constexpr int kFft = 2048, kKeep = 160000, kBins = 768;       // 20 s of sound; up to 3000 Hz
@@ -32,7 +32,7 @@ class Scanner {
     for (int i = 0; i < kBins; i++) { double p = std::norm(z[i]); power[i] += (p - power[i]) * .25; slow[i] += (p - slow[i]) * .06; }
   }
   bool taken(double lo, double hi) const {
-    for (auto& s : signals) if (now() - s->last < 12 && s->hz + width(s->mode) / 2 > lo && s->hz - width(s->mode) / 2 < hi) return true;
+    for (auto& s : signals) if (s->mode != "Gone" && now() - s->last < 12 && s->hz + width(s->mode) / 2 > lo && s->hz - width(s->mode) / 2 < hi) return true;
     return false;
   }
   void start(const std::string& mode, double hz, int spot, double history) {
@@ -90,8 +90,8 @@ class Scanner {
     }
   }
   Signal* claim(const std::string& mode, double hz) {
-    for (auto& s : signals) if (s->mode == mode && std::fabs(s->hz - hz) < std::max(12.0, width(mode) / 8) && now() - s->last < 90) { s->hz = hz; return s.get(); }
-    signals.push_back(std::make_unique<Signal>(Signal{++ids, mode, hz, true, now(), "", true}));
+    for (auto& s : signals) if (s->mode == mode && std::fabs(s->hz - hz) < std::max(12.0, width(mode) / 8) && now() - s->last < 90) { s->hz = hz; s->since = now(); return s.get(); }
+    signals.push_back(std::make_unique<Signal>(Signal{++ids, mode, hz, true, now(), "", true, now()}));
     return signals.back().get();
   }
   static std::string clean(std::string s) { for (char& c : s) if ((unsigned char)c < 32) c = ' '; return s; }
@@ -123,14 +123,21 @@ class Scanner {
     signals.erase(std::remove_if(signals.begin(), signals.end(), [&](const std::unique_ptr<Signal>& s) {
       for (auto& t : trials) if (t.sig == s.get()) return false;
       for (auto& j : jt) if (j.second == s.get()) return false;
-      return !s->changed && now() - s->last > 90;
+      return !s->changed && (s->mode == "Gone" || now() - s->last > 90);
     }), signals.end());
+  }
+  // JTTY frames carry an error check, so another mode that seemed to start with one, in the same place, was a wrong guess.
+  void correctGuesses(const jtty::Message& m) {
+    for (auto& s : signals) if (s->mode != "JTTY" && s->mode != "Gone" && std::fabs(s->hz - m.hz) < 75 && s->since > m.last - 1) {
+      trials.erase(std::remove_if(trials.begin(), trials.end(), [&](const Trial& t) { return t.sig == s.get(); }), trials.end());
+      s->mode = "Gone"; s->on = false; s->fresh.clear(); s->changed = true;
+    }
   }
   void jttyText() {
     static thread_local std::map<int, size_t> shown;
     if (!band.changed) return;
     for (auto& m : band.messages) {
-      Signal*& s = jt[m.id]; if (!s) { s = claim("JTTY", m.hz); s->fresh += ' '; shown[m.id] = 0; }
+      Signal*& s = jt[m.id]; if (!s) { correctGuesses(m); s = claim("JTTY", m.hz); s->fresh += ' '; shown[m.id] = 0; }
       if (m.text.size() > shown[m.id]) { s->fresh += m.text.substr(shown[m.id]); shown[m.id] = m.text.size(); }
       s->on = m.open; s->last = now(); s->changed = true; if (!m.open) { s->fresh += ' '; jt.erase(m.id); shown.erase(m.id); }
     }
@@ -149,7 +156,7 @@ class Scanner {
   /** Which mode is at this spot, going by the last 20 seconds? "" if nothing is recognised. Moves hz onto the signal. */
   std::string identify(double& hz) {
     const Signal* near = nullptr;
-    for (auto& s : signals) if (std::fabs(s->hz - hz) < std::max(20.0, width(s->mode) / 2) && (!near || std::fabs(s->hz - hz) < std::fabs(near->hz - hz))) near = s.get();
+    for (auto& s : signals) if (s->mode != "Gone" && std::fabs(s->hz - hz) < std::max(20.0, width(s->mode) / 2) && (!near || std::fabs(s->hz - hz) < std::fabs(near->hz - hz))) near = s.get();
     if (near) { hz = near->hz; return near->mode; }
     std::string best; double top = 1, at = hz;
     for (const char* m : {"PSK31", "PSK63", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500"}) {

@@ -32,6 +32,7 @@ scanner.addEventListener('message', ({ data }) => {
   if (data.ask) { answers.get(data.ask)?.(data); answers.delete(data.ask); }
   if (data.run !== run || !data.signals) return;
   for (const s of data.signals) {
+    if (s.mode === 'Gone') { signals.delete(s.id); continue; }                  // a wrong guess, withdrawn
     const old = signals.get(s.id), text = ((old?.text ?? '') + (old && !old.on && s.on ? ' ' : '') + s.fresh).replace(/\s+/g, ' ').slice(-400);
     signals.set(s.id, { id: s.id, mode: modeName(s.mode), hz: s.hz, on: s.on, text, call: lastSender(text) ?? old?.call ?? null, last: s.on || s.fresh ? Date.now() : old?.last ?? Date.now() });
   }

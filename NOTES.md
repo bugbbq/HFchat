@@ -52,10 +52,13 @@ Every transmission has a stop control and a time limit. Test receive first, then
   at the message's length plus 4 s, 3 s after Ragchew stops responding, when Ragchew is gone, or when the connection drops (it
   reconnects to do so and keeps trying). `app/transmit.js` starts it, and starts another to release the radio if it dies.
   `ui/src/transmit.js` makes the whole message into sound before keying. `engine/wasm-tx.cpp` is a separate module from the receiver.
-  Off until turned on in Settings. JTTY is receive only: its encoder has been checked only against our own receiver.
-  Tested with Hamlib's simulated radio and virtual sound cables on Linux. NOT yet tried on Windows or on the FTdx10.
+  Off until turned on in Settings.
+  0.5.0 was used on the air from Windows with the FTdx10: a PSK31 CQ was spotted on PSKReporter.
+
+- JTTY transmit (0.6.0). `pack` in `engine/jtty.h` chooses the fewest frames and splits text into messages of 80 characters, the most
+  a receiver keeps. Checked against WSJT-X 3.2.0-rc1's own generator and receiver; see `engine/RESULTS.md`. Wording for each mode is in
+  `ui/src/wording.js`: JTTY calls are "CQ CALL CQ", and it has no "k". NOT yet sent on the air.
 
 ## Next
-1. Send with 0.5.0 into a dummy load from Windows, with the FTdx10; then a first real contact.
-2. JTTY transmit, checked against WSJT-X. RTTY and THOR.
-3. A Windows installer.
+1. First JTTY contact on the air, and a first full contact in any mode, logged to World Radio League and QRZ.
+2. RTTY and THOR. A Windows installer. PSKReporter spots, off unless turned on.

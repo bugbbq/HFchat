@@ -112,3 +112,16 @@ No false messages in 15 minutes of noise. The official WSJT-X sample (260807_134
 
 `engine/build/scantest`: names all eight modes correctly at 8 dB, and all but PSK63 (not tried) at -3 dB. Finds 7 of 7 stations on a
 crowded band and ignores a plain carrier. No false signals in 5 minutes of noise. These are computer-made signals without fading.
+
+## JTTY transmit, checked with WSJT-X 3.2.0-rc1, 2026-12-28
+
+WSJT-X's `sjtty` (generator) and `rjtty` (receiver) were built from its official source, tag `v3.2.0-rc1`, outside this repository and used
+only as test tools. Input was the sound the app's `engine-tx.wasm` makes.
+
+- 67 messages (every kind of frame, odd callsigns, all punctuation, 20 random ones): WSJT-X read all 67 exactly, and all 67 again at
+  -8 dB S/N in 2500 Hz.
+- 66 of the 67 match WSJT-X's own sound (correlation above 0.999, same length). The other, `32F NB`, is one frame here and two from `sjtty`;
+  its receiver reads both.
+- Whole app, simulated radio and sound cable: a CQ and an 85-character-plus message split in two were read by `rjtty`; `sjtty`'s signals were
+  read into the right chat.
+- `scantest jtty`: another mode was sometimes shown on top of a JTTY signal (5 in 40 runs). Now 0 in 40.
