@@ -27,9 +27,9 @@ Every transmission has a stop control and a time limit. Test receive first, then
   Tested on Linux with Hamlib 4.5.5's simulated radio, with and without `--vfo`. Read an FTdx10 correctly on Windows, 2026-12-27.
 - `app/`: the desktop app (Electron, plain JavaScript), receive only. The engine runs inside it as WebAssembly, one build for
   every system, compiled without transmit code (`engine/build-wasm.sh`). The app opens no sound output and has no network
-  access apart from `rigctld`. Tested on Linux with a virtual sound cable and simulated radio. Windows build not yet tried.
+  access apart from `rigctld`. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
+  first user's PC, 2026-12-28.
 
 ## Next
-1. Try live receive with the FTdx10 on Windows.
-2. Pick out callsigns, one saved chat per callsign.
-3. RTTY and THOR.
+1. Pick out callsigns, one saved chat per callsign.
+2. RTTY and THOR.
