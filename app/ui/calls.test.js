@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { baseCall, turns, whose } from './calls.js';
+const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
+
+test('callsign shapes', () => {
+  for (const c of ['W4XAB', 'K1A', 'VE3ABC', '2E0ABC', '9A1AA', 'S57ABC', 'A71AB', 'LZ100LZ', 'G4XYZ']) assert.equal(baseCall(c.toLowerCase()), c);
+  assert.equal(baseCall('W4XAB/P'), 'W4XAB'); assert.equal(baseCall('VE3/W4XAB/M'), 'W4XAB');
+  for (const c of ['599', '5NN', 'HELLO', '73', '40M', 'QTH', '', null, 'W4X8B8']) assert.equal(baseCall(c), null, String(c));
+});
+test('clear senders', () => {
+  assert.deepEqual(who('CQ CQ de W4XAB'), ['W4XAB', false, null]);
+  assert.deepEqual(who('CQ CQ CQ de W4XAB W4XAB W4XAB pse k'), ['W4XAB', false, null]);
+  assert.deepEqual(who('N0CALL DE K7XDE/P GOOD EVENING. N0CALL DE K7XDE/P K'), ['K7XDE', false, null]);
+  assert.deepEqual(who('K1ABC de W4XAB name is Ruth. K1ABC de W4XAB kn'), ['W4XAB', false, null]);
+});
+test('your own signal goes in the chat you were writing to, and your CQ in none', () => {
+  assert.deepEqual(who('W4XAB de N0CALL hello Ruth W4XAB de N0CALL k'), ['W4XAB', true, null]);
+  assert.deepEqual(who('CQ CQ de N0CALL N0CALL k'), [null, true, null]);
+});
+test('unclear text is only a suggestion', () => {
+  assert.deepEqual(who('name is Bob Bob btu'), [null, false, null]);
+  assert.deepEqual(who('rst 599 W4XAB is it raining'), [null, false, 'W4XAB']);
+  assert.deepEqual(who('de W4XAB hello de W4XAC'), [null, false, 'W4XAB']);
+  assert.deepEqual(who('la casa de mi hermano'), [null, false, null]);
+});
+test('misprints do not open a second chat', () => {
+  assert.deepEqual(who('CQ de W4XAC k', { known: ['W4XAB'] }), [null, false, 'W4XAB']);
+  assert.deepEqual(who('de W4XAB hello de W4XAC k', { known: ['W4XAB'] }), ['W4XAB', false, null]);
+  assert.deepEqual(who('de W4XAB x de W4XAB y de W4XAC k'), ['W4XAB', false, null]);
+  assert.deepEqual(who('CQ de W4XAC W4XAC k CQ de W4XAC k', { known: ['W4XAB', 'W4XAC'] }), ['W4XAC', false, null]);
+});
+test('a call still arriving is not trusted yet', () => {
+  assert.deepEqual(who('CQ CQ de W4XA', { final: false }), [null, false, 'W4XA']);
+  assert.deepEqual(who('CQ CQ de W4XAB ', { final: false }), ['W4XAB', false, null]);
+});
+test('two stations in one stretch of text are separated', () => {
+  assert.deepEqual(turns('K1ABC de W4XAB how copy? K1ABC de W4XAB k W4XAB de K1ABC solid copy W4XAB de K1ABC k'),
+    ['K1ABC de W4XAB how copy? K1ABC de W4XAB k', 'W4XAB de K1ABC solid copy W4XAB de K1ABC k']);
+  assert.deepEqual(turns('CQ CQ de W4XAB k CQ CQ de K1ABC k'), ['CQ CQ de W4XAB k', 'CQ CQ de K1ABC k']);
+  assert.deepEqual(turns('de W4XAB hi de W4XA8 k'), ['de W4XAB hi de W4XA8 k']);
+  assert.deepEqual(turns('no calls here'), ['no calls here']);
+});

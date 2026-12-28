@@ -6,18 +6,18 @@ const RATE = 8000, KEEP = 30 * RATE;
 const engine = await load({ locateFile: f => new URL('./engine/' + f, import.meta.url).href });
 const buffer = engine._rx_buffer();
 const past = new Float32Array(KEEP);
-let end = 0, filled = 0, current = null, square = 0, peak = 0, count = 0;
+let end = 0, filled = 0, current = null, was = false, square = 0, peak = 0, count = 0;
 
 const feed = x => { engine.HEAPF64.set(x, buffer >> 3); return engine.UTF8ToString(engine._rx_feed(x.length)); };
 function open(o) {
   if (!engine.ccall('rx_open', 'number', ['string', 'number'], [o.mode, o.hz])) return postMessage({ problem: `The engine can't decode ${o.mode}` });
-  current = o;
+  current = o; was = false;
   let text = '';
-  for (let i = filled; i > 0;) {
+  for (let i = Math.min(filled, Math.round((o.back ?? 30) * RATE)); i > 0;) {
     const from = (end - i + KEEP) % KEEP, n = Math.min(1024, i, KEEP - from);
     text += feed(past.subarray(from, from + n)); i -= n;
   }
-  if (text) postMessage({ id: o.id, text });
+  postMessage({ id: o.id, text, active: !!engine._rx_active() });
 }
 function hear(x) {
   const first = Math.min(x.length, KEEP - end);
@@ -27,7 +27,9 @@ function hear(x) {
   if ((count += x.length) >= RATE / 4) { postMessage({ level: Math.sqrt(square / count), peak }); square = peak = count = 0; }
   if (!current) return;
   const text = feed(x);
-  if (text) postMessage({ id: current.id, text });
+  const active = !!engine._rx_active();
+  if (text || active !== was) postMessage({ id: current.id, text, active });
+  was = active;
 }
 onmessage = ({ data }) => {
   if (data.port) data.port.onmessage = e => hear(e.data);

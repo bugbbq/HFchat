@@ -1,3 +1,6 @@
+import { createChats } from './chats.js';
+import { baseCall } from './calls.js';
+
 const $ = id => document.getElementById(id);
 const RATE = 48000, SPAN = 3000;                      // sound card rate, width of the waterfall in Hz
 // name shown: [engine name, bandwidth in Hz, seconds of quiet that end a message]
@@ -9,29 +12,30 @@ const MODES = {
 const PRACTICE = { 'practice:psk31': ['PSK31', 'psk31.wav'], 'practice:olivia': ['Olivia 8/250', 'olivia-8-250.wav'], 'practice:contestia': ['Contestia 8/250', 'contestia-8-250.wav'] };
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; } })();
-const S = { mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', ...saved };
+const S = { mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', look: 'dark', ...saved };
 if (!MODES[S.mode]) S.mode = 'PSK31';
 const save = () => localStorage.setItem('settings', JSON.stringify(S));
 
 // ---- Decoder
 const decoder = new Worker('decoder.js', { type: 'module' });
-let session = 0, quietSince = 0, zeroSince = 0, loudUntil = 0, listening = '';
+let session = 0, zeroSince = 0, loudUntil = 0, listening = '';
 const tune = () => {
-  save(); showTuned();
-  decoder.postMessage({ open: { id: ++session, mode: MODES[S.mode][0], hz: S.hz } });
+  save();
+  const mode = MODES[S.mode][0], back = chats.retune({ mode: S.mode, hz: S.hz });
+  decoder.postMessage({ open: { id: ++session, mode, hz: S.hz, back } });
 };
 let ready; const decoderReady = new Promise(done => { ready = done; });
 decoder.onerror = () => sound("The decoder couldn't start. Please close Ragchew and open it again.", true);
 decoder.onmessage = ({ data }) => {
   if (data.ready) ready();
   if (data.problem) sound(data.problem, true);
-  if (data.text && data.id === session) received(data.text);
+  if ('text' in data && data.id === session) chats.received(data.text, data.active);
   if ('level' in data && listening) {
     const now = performance.now();
     $('level').value = Math.max(0, Math.min(1, 1 + Math.log10(data.level + 1e-6) / 3.5));
     if (data.peak > 1e-5) zeroSince = now;
     if (data.peak > 0.98) loudUntil = now + 3000;
-    if (now - zeroSince > 3000) sound('No sound is coming in. Is the radio on, and is this the right input?', true);
+    if (now - zeroSince > 3000) sound('No sound coming in. Is this the right input?', true);
     else if (now < loudUntil) sound("The sound is too strong. Turn down the radio's USB output level.", true);
     else sound(listening);
   }
@@ -59,7 +63,7 @@ function halt() {
 }
 async function start() {
   const turn = ++starting, id = $('source').value;
-  halt(); quietSince = 0; zeroSince = performance.now(); loudUntil = 0; split = true;
+  halt(); chats.finish(); chats.forget(); zeroSince = performance.now(); loudUntil = 0;
   decoder.postMessage({ forget: true });
   if (!id) return sound('Not listening. Choose your radio\'s sound input above, or try a practice recording.');
   sound('Starting…');
@@ -71,7 +75,7 @@ async function start() {
       if (turn !== starting) return;
       $('mode').value = S.mode = mode; S.hz = 1500; tune(); mark();
       node = new AudioBufferSourceNode(ctx, { buffer: wav });
-      node.onended = () => { listening = ''; $('level').value = 0; sound('The practice recording has finished. Choose it again to replay it.'); $('source').value = ''; empty(); };
+      node.onended = () => { listening = ''; $('level').value = 0; sound('The practice recording has finished. Choose it again to replay it.'); $('source').value = ''; chats.finish(); };
       listening = 'Playing a practice recording. No radio needed.';
     } else {
       const got = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id }, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -83,7 +87,7 @@ async function start() {
     }
     node.connect(tap); node.connect(analyser); node.start?.();
     await ctx.resume();
-    sound(listening); empty();
+    sound(listening); chats.refresh();
   } catch (e) {
     if (turn !== starting) return;
     halt();
@@ -115,10 +119,10 @@ navigator.mediaDevices.ondevicechange = async () => { const live = stream?.activ
 
 // ---- Waterfall
 const cv = $('cv'), g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, 1);
-const STOPS = [[0, 3, 20, 31], [.3, 11, 70, 96], [.6, 42, 163, 176], [.8, 240, 214, 110], [1, 255, 255, 255]];
+const STOPS = [[0, 5, 8, 13], [.3, 20, 48, 92], [.55, 34, 150, 205], [.78, 255, 180, 50], [1, 255, 250, 235]];
 const COLORS = Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
 const HZ = RATE / 16384; let db = null, floor = null; const power = new Float32Array(1200);
-g.fillStyle = '#03141f'; g.fillRect(0, 0, W, cv.height);
+g.fillStyle = '#05080d'; g.fillRect(0, 0, W, cv.height);
 setInterval(() => {
   if (!node || !analyser) return;
   db ??= new Float32Array(analyser.frequencyBinCount);
@@ -145,54 +149,49 @@ function snap(hz) {
   return hz;
 }
 const mark = () => { const w = MODES[S.mode][1]; $('cur').style.left = (S.hz - w / 2) / SPAN * 100 + '%'; $('cur').style.width = w / SPAN * 100 + '%'; $('fall').setAttribute('aria-valuenow', Math.round(S.hz)); };
-const go = hz => { S.hz = Math.round(Math.max(100, Math.min(2900, hz))); split = true; mark(); tune(); };
+const go = hz => { S.hz = Math.round(Math.max(100, Math.min(2900, hz))); mark(); tune(); chats.refresh(); };
 $('fall').onclick = e => { const r = $('fall').getBoundingClientRect(); go(snap((e.clientX - r.left) / r.width * SPAN)); };
 $('fall').onkeydown = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d) { e.preventDefault(); go(S.hz + d); } };
 $('mode').append(...Object.keys(MODES).map(m => new Option(m)));
-$('mode').onchange = () => { S.mode = $('mode').value; split = true; mark(); tune(); };
+$('mode').onchange = () => { S.mode = $('mode').value; mark(); tune(); chats.refresh(); };
 
 // ---- Radio
 let rig = { status: 'offline', message: 'Connecting to the radio', freq: null };
 radio.onChange(s => {
-  if (s.freq !== rig.freq && rig.freq !== null) { decoder.postMessage({ forget: true }); split = true; }
+  if (s.freq !== rig.freq && rig.freq !== null) { decoder.postMessage({ forget: true }); chats.finish(); chats.forget(); }
   rig = s;
   const on = s.status === 'connected';
   $('freq').textContent = on ? `${(s.freq / 1e6).toFixed(6)} MHz` : 'No radio connection';
-  $('about').textContent = !on ? s.message : [s.band ?? 'Outside the ham bands', s.mode, /LSB/.test(s.mode) ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ');
+  $('freq').classList.toggle('off', !on);
+  $('band').hidden = !s.band; $('band').textContent = s.band ?? ''; $('band').dataset.b = s.band ?? '';
+  $('rigtext').textContent = !on ? s.message : [s.band ? '' : 'Outside the ham bands', s.mode, /LSB/.test(s.mode) ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ');
 });
-$('settings').onclick = () => { $('host').value = S.host; $('port').value = S.port; $('dlg').returnValue = ''; $('dlg').showModal(); };
+
+// ---- Settings
+function dress() {
+  document.documentElement.dataset.theme = S.look;
+  $('mycall').textContent = S.call || 'Set your callsign'; $('mycall').classList.toggle('unset', !S.call);
+}
+const settings = first => { for (const k of ['call', 'look', 'host', 'port']) $(k).value = S[k]; $('call').setCustomValidity(''); $('dlg').returnValue = ''; $('dlg').showModal(); $(first).focus(); };
+$('settings').onclick = () => settings('call'); $('mycall').onclick = () => settings('call');
 $('cancel').onclick = () => $('dlg').close();
-$('dlg').onclose = () => { if ($('dlg').returnValue !== 'ok') return; S.host = $('host').value.trim(); S.port = $('port').value.trim(); save(); radio.connect(S.host, S.port); };
+$('call').oninput = () => $('call').setCustomValidity($('call').value.trim() && !baseCall($('call').value) ? "That doesn't look like a callsign" : '');
+$('dlg').onclose = () => {
+  if ($('dlg').returnValue !== 'ok') return;
+  const moved = S.host !== $('host').value.trim() || S.port !== $('port').value.trim();
+  S.call = baseCall($('call').value) ?? ''; S.look = $('look').value; S.host = $('host').value.trim(); S.port = $('port').value.trim();
+  save(); dress(); chats.refresh();
+  if (moved) radio.connect(S.host, S.port);
+};
+const tick = () => { const d = new Date(); $('utc').textContent = d.toISOString().slice(11, 19); $('local').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+setInterval(tick, 1000); tick();
 
-// ---- Received text
-let split = true, live = null;
-const showTuned = () => { $('tuned').textContent = `Decoding ${S.mode} at ${Math.round(S.hz)} Hz. Click a signal above to change it.`; };
-function empty() {
-  if ($('log').querySelector('.m')) return;
-  $('log').innerHTML = '<p id="empty"></p>';
-  $('empty').textContent = listening ? 'Nothing decoded yet. Pick the mode, then click a signal in the waterfall. Text appears here as it arrives.' : "Choose your radio's sound input at the top to start listening.";
-}
-function received(text) {
-  const now = Date.now();
-  if (!split && now - quietSince > MODES[S.mode][2] * 1000) split = true;
-  text = text.replace(/\r\n?/g, '\n');
-  if (split) text = text.trimStart();
-  if (!text) return;
-  quietSince = now;
-  const log = $('log'), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-  if (split) {
-    $('empty')?.remove(); split = false;
-    const m = document.createElement('div'), small = document.createElement('small'); live = document.createElement('p'); m.className = 'm';
-    const practice = PRACTICE[$('source').value];
-    small.textContent = [new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), practice ? 'Practice' : rig.freq && [rig.band, `${(rig.freq / 1e6).toFixed(3)} MHz`].filter(Boolean).join(' · '), S.mode, `${Math.round(S.hz)} Hz`].filter(Boolean).join(' · ');
-    m.append(live, small); log.append(m); $('clear').hidden = false;
-    while (log.children.length > 500) log.firstChild.remove();
-  }
-  live.textContent += text;
-  if (atEnd) log.scrollTop = log.scrollHeight;
-}
-$('clear').onclick = () => { $('log').replaceChildren(); split = true; $('clear').hidden = true; empty(); };
+const chats = createChats(() => ({
+  freq: PRACTICE[$('source').value] ? null : rig.freq, band: PRACTICE[$('source').value] ? null : rig.band, practice: !!PRACTICE[$('source').value],
+  mode: S.mode, hz: S.hz, quiet: MODES[S.mode][2], slow: !S.mode.startsWith('PSK'), mine: S.call || null, listening: !!listening,
+  tuned: `Decoding ${S.mode} at ${Math.round(S.hz)} Hz. Click a signal above to change it.`,
+}), text => sound(text, true));
 
-$('mode').value = S.mode; mark(); showTuned(); empty(); radio.connect(S.host, S.port);
+$('mode').value = S.mode; mark(); dress(); chats.refresh(); radio.connect(S.host, S.port);
 await Promise.all([decoderReady, inputs()]);
 tune(); start();

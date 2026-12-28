@@ -14,4 +14,5 @@ int rx_open(const char* mode, double centre) {
 }
 double* rx_buffer() { return samples; }                 // room for 4096 samples
 const char* rx_feed(int n) { text = modem && n > 0 && n <= 4096 ? modem->feed(samples, n) : ""; return text.c_str(); }
+int rx_active() { return modem && modem->active(); }    // is a signal being received?
 }

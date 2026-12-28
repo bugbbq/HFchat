@@ -23,6 +23,7 @@ struct Modem {
 #endif
   virtual std::string feed(const double* audio, size_t n) = 0;        // newly decoded text
   virtual std::string flush() { return ""; }                          // text still in the pipe
+  virtual bool active() const = 0;                                    // is a signal being received?
 };
 
 // Olivia and Contestia share one codec.
@@ -104,6 +105,7 @@ class MfskModem : public Modem {
     return s;
   }
   std::string flush() override { rx.Flush(); return drain(); }
+  bool active() const override { return open; }
 };
 
 // BPSK at 31.25 baud (rate 1) or 62.5 baud (rate 2).
@@ -224,6 +226,7 @@ class PskModem : public Modem {
     }
     return out;
   }
+  bool active() const override { return quality > squelch; }
   std::string flush() override { std::string s; for (auto& h : held) s += h.first; held.clear(); return s; }
 };
 

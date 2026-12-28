@@ -9,7 +9,8 @@ Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. Windo
 - Meant for other hams, so setup must be simple. First test radio: Yaesu FTdx10.
 
 ## Proposed
-- SQLite history.
+- Look: dark navy panels, amber and cyan, monospaced callsigns, in the spirit of OpenHamClock and Graywolf (their looks, not
+  their code). A light version too. No green theme.
 - Engine adapted from fldigi's GPL-3.0 modem code; the app would be GPL-3.0 too.
 - Order: PSK31, then Olivia and Contestia (they share one code base), RTTY, THOR, then JTTY.
 
@@ -30,6 +31,12 @@ Every transmission has a stop control and a time limit. Test receive first, then
   access apart from `rigctld`. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
   first user's PC, 2026-12-28.
 
+- Chats: `app/store.js` keeps every message in `history.db` in the user's app data folder (SQLite). `app/ui/calls.js` decides the
+  sender from "DE CALLSIGN"; anything unclear goes to Heard with a suggestion, never into a chat. Portable calls (W4XAB/P)
+  share the home call's chat. The operator's own signal, heard on the radio's monitor, shows on the right.
+- 2026-12-27: read a real fldigi signal from the FTdx10's own sound path (monitor), on Windows.
+
 ## Next
-1. Pick out callsigns, one saved chat per callsign.
-2. RTTY and THOR.
+1. Try the chats on Windows and on the air.
+2. RTTY and THOR, then JTTY.
+3. Transmit, only when asked for: stop button, time limit, dummy load first.

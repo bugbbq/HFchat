@@ -1,4 +1,6 @@
 // Makes the downloadable app: node app/package.js [win32|darwin|linux] [x64|arm64]   Result goes in dist/
+import { readdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { packager } from '@electron/packager';
 const [platform = 'win32', arch = 'x64'] = process.argv.slice(2);
 const KEEP = [/^\/package\.json$/, /^\/app(\/|$)/, /^\/rig(\/|$)/, /^\/engine(\/|$)/];     // engine source goes along, as the GPL asks
@@ -8,4 +10,7 @@ const [out] = await packager({
   ignore: p => p !== '' && (!KEEP.some(k => k.test(p)) || DROP.test(p)),
   extendInfo: { NSMicrophoneUsageDescription: "Ragchew listens to your radio's sound to decode text." },
 });
+// The other languages only translate the browser engine's own menus, which Ragchew does not show.
+const locales = path.join(out, 'locales');
+if (platform !== 'darwin') for (const f of readdirSync(locales)) if (!f.startsWith('en-US')) rmSync(path.join(locales, f));
 console.log(out);
