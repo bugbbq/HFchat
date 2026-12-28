@@ -1,0 +1,7 @@
+Files from fldigi 4.1.23 (GPL-3.0, see COPYING), https://github.com/w1hkj/fldigi
+commit 61b97f4133c488063f3de1795c894d22d5032e8a.
+`jalocha/` is Pawel Jalocha's MFSK code (Olivia, Contestia). `config.h` is an empty stand-in of ours.
+
+One change, made 2026-12-27: in `jalocha/pj_mfsk.h`, `ProcessSymbol` read the noise level one row past the end of an
+array when a message happened to line up with the last block phase, losing roughly 1 strong message in
+64 (Contestia-8) to 128 (Olivia-8). It now wraps to the first row. Search for "Ragchew fix".

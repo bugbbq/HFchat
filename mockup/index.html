@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ragchew mockup</title>
+<meta name="claude:search" content="Clickable mockup of a desktop chat app for amateur radio keyboard-to-keyboard digital modes. Conversations are grouped by callsign beside a message thread, under a live waterfall with frequency and mode controls. All radio activity is simulated. Like a messaging app for PSK31, Olivia, Contestia and THOR.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101818);--side:light-dark(#e2eeee,#172324);--ink:light-dark(#102426,#e6f0ef);--dim:light-dark(#4b6365,#9db3b3);--line:light-dark(#c5d7d7,#2b3c3d);--main:light-dark(#0b5560,#0f6673);--them:light-dark(#e2eeee,#213133);--air:#d6361f;--link:light-dark(#0b5560,#7fd0d6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 14px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--link)}button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--main);border-color:var(--main);color:#fff}
+button.text{border:0;background:none;color:var(--link);padding:0 8px}
+input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px}
+:focus-visible{outline:3px solid #2aa3b0;outline-offset:1px}
+[hidden]{display:none!important}
+#rig{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--main);color:#fff}
+#rig h1{font-size:22px;line-height:1;margin:0 10px 0 0}
+#rig label{display:flex;align-items:center;gap:6px;font-size:14px}
+#rig input,#rig select{background:#ffffff1f;border-color:#ffffff4d;color:#fff}#rig option{color:#102426;background:#fff}
+#freq{width:104px;font-weight:700;font-variant-numeric:tabular-nums}
+#status{margin-left:auto;font-weight:600;font-size:15px}
+#stop{background:var(--air);border-color:#fff;color:#fff}
+body.tx #rig{background:var(--air)}body.tx #stop{background:#fff;color:var(--air)}
+#fall{position:relative;height:104px;background:#03141f;cursor:crosshair}
+#fall canvas{width:100%;height:100%;display:block}
+#cur{position:absolute;top:0;bottom:0;border:solid #fff;border-width:0 2px;background:#ffffff1c;pointer-events:none}
+#tags button{position:absolute;bottom:4px;transform:translateX(-50%);min-height:26px;font-size:13px;padding:0 8px;border:0;background:#03141fd9;color:#fff}
+main{display:grid;grid-template-columns:minmax(230px,320px) minmax(0,1fr);min-height:0}
+aside{background:var(--side);display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+aside header{display:flex;gap:8px;padding:12px}aside header input{flex:1}
+#list{overflow:auto;flex:1;padding:0 8px}
+#list button{display:grid;grid-template-columns:1fr auto;gap:0 8px;width:100%;text-align:left;border:0;background:none;padding:9px 10px;margin-bottom:2px;font-weight:400}
+#list button:hover{background:#7fa5a533}#list button[aria-current=true]{background:var(--main);color:#fff}
+#list b{font-size:17px}#list small{font-size:13px;opacity:.85}
+#list span{grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;opacity:.9}
+#list i{font-style:normal;background:var(--air);color:#fff;border-radius:9px;padding:0 7px;margin-left:6px;font-size:13px;font-weight:700}
+aside footer{padding:10px 12px;font-size:13px;color:var(--dim);display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--line)}
+section{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+section>header{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+section h2{margin:0;font-size:21px;line-height:1.15}section header div{flex:1}section header p{margin:2px 0 0;font-size:14px;color:var(--dim)}
+#back{display:none}
+#log{overflow:auto;padding:12px 16px 20px;display:flex;flex-direction:column;gap:6px}
+#log h3{align-self:center;margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--dim);text-align:center}
+.m{max-width:min(78%,60ch);align-self:flex-start}.m p{margin:0;padding:9px 14px;border-radius:18px 18px 18px 5px;background:var(--them);overflow-wrap:anywhere;white-space:pre-wrap}
+.m small{display:block;font-size:13px;color:var(--dim);padding:2px 6px}
+.me{align-self:flex-end}.me p{background:var(--main);color:#fff;border-radius:18px 18px 5px 18px}.me small{text-align:right}
+.me.live p{background:var(--air)}.live p::after{content:"▍";opacity:.7}
+.un p{color:#ffffff}.un s{text-decoration:none;opacity:.6}
+.fix{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.fix input{width:150px;text-transform:uppercase}
+form#say{border-top:1px solid var(--line);padding:10px 16px 12px}
+form#say>div:not(#hint){display:flex;gap:8px;align-items:flex-end}
+#text{flex:1;resize:none;height:48px;max-height:130px}
+#air{margin:6px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+#hint{display:flex;align-items:center;flex-wrap:wrap;font-size:14px;margin:0 0 6px}
+dialog{border:0;border-radius:16px;padding:22px;width:min(440px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#03141f99}
+dialog h2{margin:0 0 10px;font-size:22px}dialog label{display:grid;gap:3px;margin-bottom:12px;font-size:14px;font-weight:600}dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:16px 0 0}
+@media(max-width:760px){
+ #status{margin-left:0;order:9;flex-basis:100%}#rig h1{flex:1}#rig label span{display:none}#fall{height:76px}
+ main{grid-template-columns:minmax(0,1fr)}main.open aside,main:not(.open) section{display:none}#back{display:block}.m{max-width:88%}}
+</style></head><body>
+<div id="rig"><h1>Ragchew</h1>
+<label><span>Band</span><select id="band" aria-label="Band"></select></label>
+<label><input id="freq" inputmode="decimal" aria-label="Dial frequency in MHz">MHz</label>
+<label><span>Mode</span><select id="mode" aria-label="Mode"></select></label>
+<div id="status" role="status"></div><button id="stop" hidden>Stop transmitting</button></div>
+<div id="fall"><canvas id="cv"></canvas><div id="cur"></div><div id="tags"></div></div>
+<main id="app"><aside><header><input id="find" type="search" placeholder="Search calls and messages" aria-label="Search calls and messages"><button id="new" class="go">New</button></header>
+<div id="list"></div>
+<footer><span>Sample contacts, simulated radio</span><button id="set" class="text">Settings</button></footer></aside>
+<section><header><button id="back">Back</button><div><h2 id="who"></h2><p id="sub"></p></div><button id="del" class="text">Delete chat</button></header>
+<div id="log"></div>
+<form id="say"><div id="hint"></div><div><textarea id="text" aria-label="Message"></textarea><button class="go" id="send">Send</button></div><p id="air"></p></form></section></main>
+<dialog id="dlg"><form method="dialog" id="df"></form></dialog>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const FAST=6,KEY='ragchew-mock-1',D=864e5,H=36e5,now=Date.now();
+// name: [characters per second, bandwidth Hz]
+const MODES={'PSK31':[5,31],'PSK63':[10,63],'RTTY 45':[6,270],'Olivia 8/250':[1.46,250],'Olivia 8/500':[2.93,500],'Olivia 16/500':[1.95,500],'Contestia 8/250':[2.93,250],'Contestia 8/500':[5.86,500],'THOR 11':[4,262],'THOR 16':[5.8,355],'THOR 22':[7.8,524]};
+const BANDS={'80 m':3.580,'40 m':7.070,'30 m':10.140,'20 m':14.070,'17 m':18.100,'15 m':21.070,'10 m':28.120};
+const m=(me,ago,text,band,mode)=>({me,t:now-ago,text,band,freq:BANDS[band],mode});
+const seed=()=>({cfg:{call:'N0CALL',name:'Sam',qth:'Colorado',host:'127.0.0.1',port:'4532',max:3,ids:true},band:'20 m',freq:14.070,mode:'Olivia 8/250',hz:1000,open:'K7XDE',drafts:{},chats:{
+K7XDE:{name:'Dale',qth:'Oregon',un:0,msgs:[m(0,16*D,'Evening Sam, name here is Dale. Running 40 watts to a dipole in the fir trees.','40 m','PSK31'),m(1,16*D-3e5,'Good copy Dale. Nice signal into Colorado tonight. What is the dipole up at?','40 m','PSK31'),m(0,16*D-6e5,'About 35 feet. The squirrels are not impressed.','40 m','PSK31'),m(0,9e5,'Hey Sam, saw your trace on the waterfall. Did you get that coax replaced?','20 m','Olivia 8/250'),m(1,6e5,'Finally did! SWR is flat again. Noise floor dropped too.','20 m','Olivia 8/250')]},
+W4XAB:{name:'Ruth',qth:'Georgia',un:2,msgs:[m(1,3*D,'Thanks for the call Ruth. How is the garden?','30 m','THOR 16'),m(0,3*D-2e5,'Tomatoes are done but the collards love this weather.','30 m','THOR 16'),m(0,5*H,'Band is opening to the west. Try me on Contestia if this fades.','20 m','THOR 16')]},
+N2XQT:{name:'Ines',qth:'New York',un:0,msgs:[m(0,34*D,'First Olivia contact ever! You are my number one.','20 m','Olivia 16/500'),m(1,34*D-2e5,'Welcome to the mode Ines! You are solid copy here even with the fading.','20 m','Olivia 16/500')]}},
+heard:[{t:now-22*6e4,text:'..rst 579 579 name is Bob Bob btu K8X?R de',band:'20 m',freq:14.07,mode:'PSK31'},{t:now-7*6e4,text:'CQ CQ CQ de W9XLM W9XLM pse k',band:'20 m',freq:14.07,mode:'PSK31',guess:'W9XLM'}]});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch{}S??=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+let tx=null,rx=null,wait=null;const HEARD='*';
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),day=t=>new Date(t).toLocaleDateString([],{month:'short',day:'numeric'}),today=t=>new Date(t).toDateString()===new Date().toDateString();
+const where=x=>`${x.band} · ${x.freq.toFixed(3)} MHz · ${x.mode}`,last=c=>c.msgs[c.msgs.length-1];
+const wrap=t=>{const c=S.cfg,to=S.open;let o=to===HEARD?`CQ CQ CQ DE ${c.call} ${c.call} K`:c.ids?`${to} DE ${c.call}  ${t}  ${to} DE ${c.call} K`:t;return S.mode.startsWith('Contestia')?o.toUpperCase():o};
+const secs=n=>{const s=Math.ceil(n/MODES[S.mode][0]);return s<60?s+' seconds':Math.floor(s/60)+' min '+s%60+' s'};
+const list=()=>{const q=$('find').value.trim().toLowerCase();
+ const rows=Object.entries(S.chats).filter(([k,c])=>!q||(k+c.name+c.msgs.map(x=>x.text).join()).toLowerCase().includes(q)).sort((a,b)=>(last(b[1])?.t??9e15)-(last(a[1])?.t??9e15));
+ $('list').innerHTML=`<button data-k="*" aria-current="${S.open===HEARD}"><b>Heard</b><small>${S.heard.length} unsorted</small><span>Text with no clear callsign, and CQ calls</span></button>`+rows.map(([k,c])=>{const l=last(c);return `<button data-k="${esc(k)}" aria-current="${S.open===k}"><b>${esc(k)}${c.un?`<i>${c.un}</i>`:''}</b><small>${l?today(l.t)?clock(l.t):day(l.t):''}</small><span>${l?esc((l.me?'You: ':c.name?c.name+': ':'')+l.text):'No messages yet'}</span></button>`}).join('')+(rows.length?'':'<p>No chats match that search.</p>')};
+const bubble=x=>`<div class="m ${x.me?'me':''} ${x.live?'live':''}"><p>${esc(x.live?x.text.slice(0,x.n|0):x.text)}</p><small>${x.live?x.me?'Sending now':'Receiving now':x.wait?'Waiting for the frequency to clear':clock(x.t)+(x.cut?' · Stopped early':'')}</small></div>`;
+const thread=()=>{const h=S.open===HEARD,c=S.chats[S.open];$('who').textContent=h?'Heard':S.open;$('del').hidden=h;
+ if(h){$('sub').textContent='Sort a message into a chat by confirming who sent it';$('log').innerHTML=S.heard.map((x,i)=>`<h3>${esc(where(x))} · ${clock(x.t)}</h3><div class="m"><p>${esc(x.text)}</p></div><form class="fix" data-i="${i}"><input id="fix${i}" value="${esc(x.guess||'')}" placeholder="Callsign" aria-label="Sender callsign"><button>Move to chat</button></form>`).join('')||'<h3>Everything heard has been sorted.</h3>'}
+ else{const b=[...new Set(c.msgs.map(x=>x.band))];$('sub').textContent=[c.name,c.qth,b.length?'Worked on '+b.join(', '):''].filter(Boolean).join(' · ');let p='';$('log').innerHTML=c.msgs.map(x=>{const k=where(x)+day(x.t),o=k===p?'':`<h3>${today(x.t)?'Today':day(x.t)} · ${esc(where(x))}</h3>`;p=k;return o+bubble(x)}).join('')||'<h3>Say hello. This chat is saved under their callsign on every band.</h3>'}
+ $('log').scrollTop=1e9;compose()};
+const compose=()=>{const h=S.open===HEARD,c=S.chats[S.open],t=$('text').value.trim();$('text').hidden=h;$('text').placeholder='Message '+(h?'':S.open);$('send').textContent=h?'Call CQ':'Send';$('send').disabled=!!(tx||wait)||(!h&&!t);
+ $('air').textContent=h||t?`On air: ${wrap(t)} (about ${secs(wrap(t).length)} at real speed)`:'Enter to send, Shift+Enter for a new line';
+ const l=c&&[...c.msgs].reverse().find(x=>!x.me);$('hint').innerHTML=l&&(l.band!==S.band||l.mode!==S.mode)?`Last heard on ${esc(l.band)} using ${esc(l.mode)}<button type="button" class="text" id="tune">Tune there</button>`:''};
+const sigs=()=>S.band==='20 m'?[[1000,250,'K7XDE'],[1640,355,'W4XAB'],[2250,31,'W9XLM']]:[[700,31,''],[1900,250,'N2XQT']];
+const rig=()=>{$('band').value=S.band;$('mode').value=S.mode;$('freq').value=S.freq.toFixed(3);const w=MODES[S.mode][1];$('cur').style.cssText=`left:${(S.hz-w/2)/30}%;width:${w/30}%`;
+ $('tags').innerHTML=sigs().filter(s=>s[2]).map(s=>`<button data-c="${s[2]}" data-h="${s[0]}" style="left:${s[0]/30}%">${s[2]}</button>`).join('');
+ document.body.classList.toggle('tx',!!tx);$('stop').hidden=!tx&&!wait;$('stop').textContent=wait?'Cancel send':'Stop transmitting';$('band').disabled=$('mode').disabled=$('freq').disabled=!!tx;$('status').textContent=tx?'On air':wait?'Waiting to send':rx?'Receiving '+rx.k:'Listening'};
+const all=()=>{save();list();thread();rig()};
+const go=k=>{S.drafts[S.open]=$('text').value;S.open=k;$('text').value=S.drafts[k]||'';if(S.chats[k])S.chats[k].un=0;const sg=sigs().find(s=>s[2]===k);if(sg&&!tx&&!wait)S.hz=sg[0];$('app').classList.add('open');all()};
+const chat=k=>S.chats[k]??={name:'',qth:'',un:0,msgs:[]};
+const stamp=()=>({t:Date.now(),band:S.band,freq:S.freq,mode:S.mode});
+const hear=(k,text)=>{if(tx||rx||wait||!S.chats[k])return setTimeout(()=>S.chats[k]&&hear(k,text),1500);const x={me:0,text:S.mode.startsWith('Contestia')?text.toUpperCase():text,live:1,n:0,...stamp()};S.chats[k].msgs.push(x);rx={k,x};all()};
+const fire=()=>{const{k,x}=wait;wait=null;delete x.wait;x.live=1;x.n=0;x.t=Date.now();tx={k,x};all()};
+const REPLY=['Solid copy on that. You are about 10 dB over the noise here.','Ha! Same story at this end. What are you running for power tonight?','Roger all. Coffee is on, so I am in no hurry. What else is new?','Fine business. Some fading, but I got every word.'];let ri=0;
+const finish=(o,cut)=>{const x=o.x;x.live=0;delete x.live;if(cut){x.text=x.text.slice(0,x.n|0)||'(nothing sent)';x.cut=1}delete x.n;
+ if(o===tx){tx=null;if(!cut)setTimeout(()=>{if(o.k===HEARD){const c=chat('KE5XRO');c.name='Theo';c.qth='Texas';hear('KE5XRO','Hello Sam, KE5XRO here. Name is Theo in Texas. Heard your CQ and had to answer.');if(S.open===HEARD)go('KE5XRO')}else hear(o.k,REPLY[ri++%REPLY.length])},1800)}else{rx=null;if(S.open!==o.k)S.chats[o.k].un++}all()};
+setInterval(()=>{if(wait&&!rx)fire();const o=tx||rx;if(!o)return;const cps=MODES[o.x.mode][0];o.x.n+=cps*FAST/10;
+ if(o===tx&&o.x.n/cps>S.cfg.max*60)return finish(o,1);if(o.x.n>=o.x.text.length)return finish(o);
+ if(S.open===o.k){const p=document.querySelector('.live p');if(p){p.textContent=o.x.text.slice(0,o.x.n|0);const l=$('log');if(l.scrollHeight-l.scrollTop-l.clientHeight<90)l.scrollTop=1e9}}},100);
+const send=()=>{const h=S.open===HEARD,t=$('text').value.trim();if(tx||wait||(!h&&!t))return;const x={me:1,text:h?wrap(''):S.mode.startsWith('Contestia')?t.toUpperCase():t,wait:1,...stamp()};if(!h){S.chats[S.open].msgs.push(x);$('text').value='';S.drafts[S.open]=''}wait={k:S.open,x};all()};
+const ask=(html,fn)=>{$('df').innerHTML=html;$('df').onsubmit=e=>{if(e.submitter?.value==='ok')fn()};$('dlg').showModal()};
+const foot=t=>`<menu><button value="no" formnovalidate>Cancel</button><button class="go" value="ok">${t}</button></menu>`,CALL='[A-Za-z0-9]{1,3}[0-9][A-Za-z0-9]{0,3}[A-Za-z]';
+$('band').innerHTML=Object.keys(BANDS).map(b=>`<option>${b}`).join('');$('mode').innerHTML=Object.keys(MODES).map(b=>`<option>${b}`).join('')+'<option disabled>JTTY (later)';
+$('band').onchange=e=>{S.band=e.target.value;S.freq=BANDS[S.band];all()};$('mode').onchange=e=>{S.mode=e.target.value;all()};
+$('freq').onchange=e=>{const f=parseFloat(e.target.value),b=Object.keys(BANDS).find(k=>f>=Math.floor(BANDS[k]*2)/2&&f<BANDS[k]+.5);if(b){S.freq=f;S.band=b}all()};
+$('list').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.k)};$('find').oninput=list;$('back').onclick=()=>$('app').classList.remove('open');
+$('stop').onclick=()=>{if(wait){const c=S.chats[wait.k];if(c)c.msgs=c.msgs.filter(x=>x!==wait.x);if(S.open===wait.k)$('text').value=c?wait.x.text:'';wait=null;all()}else if(tx)finish(tx,1)};
+$('say').onsubmit=e=>{e.preventDefault();send()};$('text').oninput=()=>{S.drafts[S.open]=$('text').value;save();compose()};$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+$('hint').onclick=e=>{if(e.target.id!=='tune')return;const l=[...S.chats[S.open].msgs].reverse().find(x=>!x.me);S.band=l.band;S.freq=l.freq;S.mode=l.mode;all()};
+$('log').onsubmit=e=>{e.preventDefault();const i=+e.target.dataset.i,k=$('fix'+i).value.trim().toUpperCase();if(!new RegExp(`^${CALL}$`).test(k)){$('fix'+i).focus();return}const x=S.heard.splice(i,1)[0],c=chat(k);c.msgs.push({me:0,text:x.text,t:x.t,band:x.band,freq:x.freq,mode:x.mode});c.msgs.sort((a,b)=>a.t-b.t);go(k)};
+$('del').onclick=()=>{const k=S.open;ask(`<h2>Delete chat with ${esc(k)}?</h2><p>This removes every saved message with them, on all bands. It can't be undone.</p>`+foot('Delete chat'),()=>{if(tx?.k===k)tx=null;if(rx?.k===k)rx=null;if(wait?.k===k)wait=null;delete S.chats[k];delete S.drafts[k];$('text').value='';S.open=HEARD;all()})};
+$('new').onclick=()=>ask(`<h2>New chat</h2><label>Callsign<input id="nc" required pattern="${CALL}" title="A callsign, such as W4XAB" autocomplete="off"></label>`+foot('Open chat'),()=>{const k=$('nc').value.toUpperCase();chat(k);go(k)});
+$('set').onclick=()=>{const c=S.cfg;ask(`<h2>Settings</h2><label>Your callsign<input id="s1" value="${esc(c.call)}" required></label><label>rigctld address<input id="s2" value="${esc(c.host)}"></label><label>rigctld port<input id="s3" value="${esc(c.port)}" inputmode="numeric"></label><label>Longest transmission, minutes<input id="s4" type="number" min="1" max="10" value="${c.max}"></label><label style="display:flex;align-items:center"><input type="checkbox" id="s5" ${c.ids?'checked':''}>Add callsigns to each message</label><p>The radio isn't connected in this mockup.</p>`+foot('Save'),()=>{c.call=$('s1').value.trim().toUpperCase();c.host=$('s2').value;c.port=$('s3').value;c.max=+$('s4').value||3;c.ids=$('s5').checked;all()})};
+$('fall').onclick=e=>{if(tx)return;const b=e.target.closest('button');if(b){S.hz=+b.dataset.h;if(S.chats[b.dataset.c])go(b.dataset.c);else go(HEARD)}else{const r=$('fall').getBoundingClientRect();S.hz=Math.round((e.clientX-r.left)/r.width*3000);all()}};
+// waterfall: one new row per tick, 600 bins across 0 to 3000 Hz
+const cv=$('cv'),g=cv.getContext('2d');cv.width=600;cv.height=104;let k=0;
+const row=y=>{const im=g.createImageData(600,1),a=new Float32Array(600).map(()=>Math.random()*.28);k++;
+ const paint=(hz,w,s)=>{const tones=w<100?1:8,c=w<100?hz:hz-w/2+((Math.random()*tones|0)+.5)*w/tones;for(let i=0;i<600;i++)a[i]+=s*Math.exp(-(((i*5-c)/(w<100?16:w/tones/1.3+5))**2))};
+ if(tx)paint(S.hz,MODES[S.mode][1],1.2);else for(const[h,w,c]of sigs())if(rx?rx.k===c||c==='W9XLM':(k+h)%170<110)paint(h,w,.75);
+ for(let i=0;i<600;i++){const v=Math.min(1,a[i]);im.data.set([v>.5?(v-.5)*510:0,20+v*225,45+(v<.5?v*300:150-(v-.5)*240),255],i*4)}g.putImageData(im,0,y)};
+for(let y=0;y<104;y++)row(y);if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{g.drawImage(cv,0,1);row(0)},110);
+// anything caught mid-over by a reload is closed off
+for(const c of Object.values(S.chats))c.msgs=c.msgs.filter(x=>{if(x.wait)return false;if(x.live){x.text=x.text.slice(0,x.n|0);x.cut=1;delete x.live;delete x.n}return x.text});
+if(!S.chats[S.open])S.open=HEARD;$('text').value=S.drafts[S.open]||'';all();
+if(S.chats.K7XDE?.msgs.length===5)setTimeout(()=>hear('K7XDE','That is great news. I can tell, you are much stronger than last time.'),2500);
+}</script></body></html>

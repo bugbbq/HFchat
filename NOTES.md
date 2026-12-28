@@ -1,0 +1,29 @@
+# Ragchew (working title)
+
+Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. Windows, macOS, Linux.
+
+## Decided
+- One conversation per callsign, across all bands and modes, kept until the user deletes it.
+- Rig control through Hamlib `rigctld` over TCP, sharing an existing server with other apps.
+- Aim for one install, with no separate fldigi. Requiring fldigi is a fallback, not the plan.
+- Meant for other hams, so setup must be simple. First test radio: Yaesu FTdx10.
+
+## Proposed
+- Electron + TypeScript app, SQLite history, modem engine as a separate C++ program.
+- Engine adapted from fldigi's GPL-3.0 modem code; the app would be GPL-3.0 too.
+- Order: PSK31, then Olivia and Contestia (they share one code base), RTTY, THOR, then JTTY.
+
+## Safety
+Every transmission has a stop control and a time limit. Test receive first, then a dummy load.
+
+## Status
+- `mockup/index.html`: clickable mockup with simulated radio activity.
+- `engine/`: standalone modem engine, no GUI or fldigi needed. Olivia and Contestia use fldigi's codec
+  with one bug fix (`engine/vendor/fldigi/SOURCE.md`); PSK31 and PSK63 are our own receiver.
+  `engine/build.sh` builds it, `engine/run-bench.sh` measures it, `engine/RESULTS.md` has the numbers.
+- Built on macOS only so far. Windows and Linux builds are not tested.
+
+## Next
+1. Play `engine/samples/*.wav` into fldigi and decode an fldigi recording, to confirm both directions.
+2. Live audio in and out, receive only, then connect the chat window.
+3. RTTY and THOR.
