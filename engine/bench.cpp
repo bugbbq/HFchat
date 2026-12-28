@@ -44,7 +44,7 @@ int main(int c, char** v) {
   if (mode[0] == 'C') for (char& ch : want) ch = toupper(ch);
   const double f0 = 1500;
   for (int a = 5; a < c; a++) {
-    double level = atof(v[a]), audio = 0, cer = 0; int perfect = 0, good = 0, junk = 0;
+    double level = atof(v[a]), audio = 0, cer = 0; int perfect = 0, good = 0, junk = 0; double stray = 0;
     auto t0 = chrono::steady_clock::now(); string sample;
     for (int t = 0; t < trials; t++) {
       double off = cond == "tune" ? level : uniform_real_distribution<double>(-2, 2)(rng);
@@ -66,12 +66,12 @@ int main(int c, char** v) {
       audio += s.size() / kRate;
       auto rx = makeModem(mode, f0); string got = rx->feed(s.data(), s.size()); got += rx->flush();  // two steps: C++ does not fix the order within one
       if (cond == "empty") { junk += got.size(); continue; }
-      int e = edits(want, got); cer += double(e) / want.size(); perfect += e == 0; good += e <= int(want.size() / 20);
+      int e = edits(want, got); cer += double(e) / want.size(); perfect += e == 0; if (e == 0) stray += got.size() - want.size(); good += e <= int(want.size() / 20);
       if (t == 0) sample = got;
     }
     double sec = chrono::duration<double>(chrono::steady_clock::now() - t0).count();
     if (cond == "empty") printf("%-16s empty  %d stray characters in %.0f min  (%.0fx real time)\n", mode.c_str(), junk, audio / 60, audio / sec);
-    else printf("%-16s %-5s %6.1f  errors %5.1f%%  usable %3d/%d  perfect %3d/%d  (%.0fx real time)\n", mode.c_str(), cond.c_str(), level, 100 * cer / trials, good, trials, perfect, trials, audio / sec);
+    else printf("%-16s %-5s %6.1f  errors %5.1f%%  usable %3d/%d  perfect %3d/%d  stray %4.1f  (%.0fx real time)\n", mode.c_str(), cond.c_str(), level, 100 * cer / trials, good, trials, perfect, trials, stray / max(1, perfect), audio / sec);
     if (getenv("SHOW")) printf("    %s\n", sample.c_str());
     fflush(stdout);
   }

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ragchew</title><link rel="stylesheet" href="style.css"></head><body>
+<header id="top">
+  <h1>Ragchew</h1>
+  <div id="radio" role="status"><b id="freq"></b><span id="about"></span></div>
+  <label>Sound from<select id="source"></select></label>
+  <label>Mode<select id="mode"></select></label>
+  <button id="settings">Settings</button>
+</header>
+<div id="fall" role="slider" tabindex="0" aria-label="Signal to decode, in hertz" aria-valuemin="100" aria-valuemax="2900">
+  <canvas id="cv" width="1024" height="150"></canvas><div id="scale" aria-hidden="true"></div><div id="cur"></div>
+</div>
+<div id="bar"><span id="sound" role="status"></span><meter id="level" min="0" max="1" aria-label="Sound level"></meter></div>
+<main>
+  <header><div><h2>On the air</h2><p id="tuned"></p></div><button id="clear" class="text" hidden>Clear</button></header>
+  <div id="log" role="log" aria-live="off" tabindex="0" aria-label="Received text"></div>
+</main>
+<footer>Receive only. This version can't transmit. Received text isn't saved yet.</footer>
+<dialog id="dlg" aria-labelledby="dh"><form method="dialog"><h2 id="dh">Settings</h2>
+  <p>Ragchew reads your radio's frequency from rigctld, and shares it with your other apps.</p>
+  <label>rigctld address<input id="host" required autocomplete="off" spellcheck="false"></label>
+  <label>rigctld port<input id="port" required inputmode="numeric" pattern="[0-9]{1,5}" title="A number, usually 4532" autocomplete="off"></label>
+  <menu><button type="button" id="cancel">Cancel</button><button class="go" value="ok">Save</button></menu></form></dialog>
+<script type="module" src="app.js"></script></body></html>

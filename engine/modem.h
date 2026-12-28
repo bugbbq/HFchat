@@ -1,9 +1,11 @@
 // Ragchew modem engine: audio in, text out, and back. No GUI, sound card or radio code.
 // GPL-3.0, because it builds on fldigi's modem sources.
+// Define RX_ONLY to leave out everything that makes a signal.
 #pragma once
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -16,44 +18,73 @@ constexpr double kTwoPi = 6.283185307179586;
 
 struct Modem {
   virtual ~Modem() = default;
+#ifndef RX_ONLY
   virtual std::vector<double> modulate(const std::string& text) = 0;  // whole transmission
+#endif
   virtual std::string feed(const double* audio, size_t n) = 0;        // newly decoded text
   virtual std::string flush() { return ""; }                          // text still in the pipe
 };
 
 // Olivia and Contestia share one codec.
 class MfskModem : public Modem {
+#ifndef RX_ONLY
   MFSK_Transmitter<double> tx;
+#endif
   MFSK_Receiver<double> rx;
-  // The decoder prints junk now and then on empty noise. Hold its text back until the signal is
-  // convincing, then release the most recent part so the start of a message is not lost.
-  bool open = false; std::string held;
+  // The decoder prints junk now and then on empty noise, and always in the few blocks around a
+  // message, because it averages over four blocks. So text waits in `held` until the signal is
+  // convincing, and weak blocks are shown only when a strong one follows: real fades survive,
+  // while the junk before the first strong block and after the last one is dropped.
+  bool open = false, begun = false; double peak = 0;   // begun: a strong block has been seen
+  struct Block { std::string text; double own; bool strong; };
+  std::deque<Block> held;
   std::string drain() {
-    std::string s; uint8_t c;
-    while (rx.GetChar(c) > 0) if (c >= 32 || c == '\n' || c == '\r') s += char(c);
-    double q = rx.SignalToNoiseRatio();
-    if (!open && q >= openAt) { open = true; s = held + s; held.clear(); }
-    else if (open && q < 3.0) { open = false; return s; }  // this text was decoded before the signal went
-    if (open) return s;
-    held += s;
-    size_t keep = 4 * rx.BitsPerSymbol;                // four blocks, the decoder's averaging time
-    if (held.size() > keep) held.erase(0, held.size() - keep);
-    return "";
+    std::string out;
+    while (!rx.Blocks.empty()) {
+      auto b = rx.Blocks.front(); rx.Blocks.pop_front();
+      std::string s; uint8_t c;
+      for (size_t i = 0; i < rx.BitsPerSymbol && rx.GetChar(c) > 0; i++) if (c >= 32 || c == '\n' || c == '\r') s += char(c);
+      peak = std::max(b.SNR, open ? peak : 0);
+      held.push_back({s, b.Own, b.Own >= std::min(4.7, std::max(3.3, 0.6 * peak))});
+      if (!open) {
+        if (held.size() > 4) held.pop_front();
+        if (b.SNR < openAt) continue;
+        open = true;
+      }
+      // The detector settles on the loudest noise until a signal starts, so a middling first block
+      // counts only if the block after it is not far stronger.
+      while (!begun && !held.empty()) {
+        const Block& f = held.front();
+        bool doubtful = f.own < 6;
+        if (f.strong && doubtful && held.size() == 1) break;
+        if (f.strong && !(doubtful && held[1].own > 1.6 * f.own)) begun = true; else held.pop_front();
+      }
+      if (!begun) continue;
+      if (!held.empty() && (held.back().strong || held.size() > 8)) { for (auto& h : held) out += h.text; held.clear(); }
+    }
+    if (open && rx.SignalToNoiseRatio() < 3.0) { open = begun = false; held.clear(); }
+    return out;
   }
  public:
   double openAt = 4.0;
   MfskModem(int tones, int bw, double centre, bool contestia) {
     // fldigi places the two modes' lowest tone slightly differently; match it for interoperability.
     double half = contestia ? bw / 2.0 : bw * (1.0 - 0.5 / tones) / 2.0;
-    tx.bContestia = rx.bContestia = contestia;
-    tx.Tones = rx.Tones = tones;
-    tx.Bandwidth = rx.Bandwidth = bw;
-    tx.SampleRate = tx.OutputSampleRate = rx.SampleRate = rx.InputSampleRate = kRate;
-    tx.FirstCarrierMultiplier = rx.FirstCarrierMultiplier = float((centre - half) / 500.0);
-    tx.Reverse = rx.Reverse = 0;
+    rx.bContestia = contestia;
+    rx.Tones = tones;
+    rx.Bandwidth = bw;
+    rx.SampleRate = rx.InputSampleRate = kRate;
+    rx.FirstCarrierMultiplier = float((centre - half) / 500.0);
+    rx.Reverse = 0;
     rx.SyncMargin = 8; rx.SyncIntegLen = 4; rx.SyncThreshold = 3.0;  // fldigi defaults
-    if (tx.Preset() < 0 || rx.Preset() < 0) throw std::runtime_error("modem setup failed");
+    if (rx.Preset() < 0) throw std::runtime_error("modem setup failed");
+#ifndef RX_ONLY
+    tx.bContestia = contestia; tx.Tones = tones; tx.Bandwidth = bw; tx.SampleRate = tx.OutputSampleRate = kRate;
+    tx.FirstCarrierMultiplier = rx.FirstCarrierMultiplier; tx.Reverse = 0;
+    if (tx.Preset() < 0) throw std::runtime_error("modem setup failed");
+#endif
   }
+#ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text) override {
     std::vector<double> out, buf(tx.MaxOutputLen);
     tx.Preset(); tx.Start();
@@ -66,6 +97,7 @@ class MfskModem : public Modem {
     }
     return out;
   }
+#endif
   std::string feed(const double* a, size_t n) override {
     std::string s;
     for (size_t i = 0; i < n; i += 1024) { rx.Process(const_cast<double*>(a + i), std::min<size_t>(1024, n - i)); s += drain(); }
@@ -77,6 +109,8 @@ class MfskModem : public Modem {
 // BPSK at 31.25 baud (rate 1) or 62.5 baud (rate 2).
 class PskModem : public Modem {
   using C = std::complex<double>;
+  static constexpr long kHold = 26;      // symbols
+  std::deque<std::pair<char, long>> held; long symbols = 0;
   static constexpr int kSteps = 16;      // receiver samples per symbol after decimation
   const int symlen, dec;
   const double centre;
@@ -128,10 +162,15 @@ class PskModem : public Modem {
       avg *= std::polar(1.0, -2 * step);
     }
     if (std::fabs(freq - centre) > kPull + 2) { freq = centre; avg = 0; }
+    // `quality` takes about 30 symbols to notice that a signal has gone, so letters wait that long
+    // (under a second) and the ones made of noise are dropped when it does.
+    symbols++;
+    if (quality <= squelch) held.clear();
+    while (!held.empty() && symbols - held.front().second > kHold) { out += held.front().first; held.pop_front(); }
     shreg = shreg << 1 | unsigned(bit);
     if ((shreg & 3) == 0) {
       int c = psk_varicode_decode(shreg >> 2);
-      if (c > 0 && quality > squelch && (c >= 32 || c == '\n' || c == '\r')) out += char(c);
+      if (c > 0 && quality > squelch && (c >= 32 || c == '\n' || c == '\r')) held.emplace_back(char(c), symbols);
       shreg = 0;
     }
   }
@@ -148,6 +187,7 @@ class PskModem : public Modem {
     for (int i = 0; i < m; i++) mf.push_back(1 + std::cos(kTwoPi * (i - m / 2) / (m + 1)));
     unity(lp); unity(mf); d1.resize(lp.size()); d2.resize(mf.size()); sq.resize(32 * kSteps);
   }
+#ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text) override {
     std::string bits(32, '0');                         // reversals so the receiver can lock
     for (unsigned char c : text) { bits += psk_varicode_encode(c); bits += "00"; }
@@ -164,6 +204,7 @@ class PskModem : public Modem {
     }
     return out;
   }
+#endif
   std::string feed(const double* x, size_t n) override {
     std::string out;
     for (size_t i = 0; i < n; i++) {
@@ -183,6 +224,7 @@ class PskModem : public Modem {
     }
     return out;
   }
+  std::string flush() override { std::string s; for (auto& h : held) s += h.first; held.clear(); return s; }
 };
 
 inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) {

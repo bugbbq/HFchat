@@ -5,6 +5,8 @@
 
 // =====================================================================
 
+#include <deque>
+#include <vector>
 #include <stdlib.h>
 #include <stdint.h>
 #include <math.h>
@@ -1930,6 +1932,11 @@ template <class Type=float>
 class MFSK_Receiver
 {
 public:
+// Ragchew addition: one entry per block written to the output, for hiding junk at message edges.
+// SNR is averaged over SyncIntegLen blocks, Own is this block alone.
+	struct BlockInfo { Type SNR, Own; };
+	std::deque<BlockInfo> Blocks;
+
 // primary parameters: set by the user
 
 	bool	bContestia;
@@ -1985,6 +1992,8 @@ private:
 	CircularBuffer<uint64_t> *DecodePipe;
 // buffer for decoded characters
 	FIFO<uint8_t> Output;
+// Ragchew addition: the signal of every block still in DecodePipe, laid out phase, age, offset
+	std::vector<float> BlockSignal;
 
 public:
 	MFSK_Receiver() {
@@ -2109,6 +2118,9 @@ public:
 				DecodePipe[Idx].Clear();
 			}
 
+			BlockSignal.assign(BlockPhases * SyncIntegLen * FreqOffsets, 0);
+			Blocks.clear();
+
 			SyncSignal.Width = FreqOffsets;
 			SyncSignal.Len = BlockPhases;
 			if (SyncSignal.Preset() < 0) goto Error;
@@ -2154,6 +2166,8 @@ public:
 
 			SyncSignal.Clear();
 			SyncNoiseEnergy.Clear();
+			BlockSignal.assign(BlockSignal.size(), 0);
+			Blocks.clear();
 
 			BlockPhase = 0;
 
@@ -2286,6 +2300,8 @@ private:
 
 				uint64_t *DecodeBlockPtr = DecodePipe[BlockPhase].CurrPtr();
 
+				float *BlockSignalPtr = &BlockSignal[(BlockPhase * SyncIntegLen + DecodePipe[BlockPhase].Ptr) * FreqOffsets];
+
 				size_t	BestSliceOffset = 0;
 				Type	BestSliceSignal = 0;
 				Type	NoiseEnergy = 0;
@@ -2303,6 +2319,7 @@ private:
 					NoiseEnergyPtr->Process(NoiseEnergy, SyncFilterWeight);
 
 					Signal = DecoderPtr->Signal;
+					BlockSignalPtr[Offset] = Signal;
 					SignalPtr->Process(Signal, SyncFilterWeight);
 					Signal = SignalPtr->Output;
 
@@ -2350,6 +2367,8 @@ private:
 							uint64_t *BestBlockPtr = 
 											DecodePipe[SyncBestBlockPhase].CurrPtr();
 							uint64_t Block = BestBlockPtr[SyncBestFreqOffset];
+							Blocks.push_back({ SyncSNR, BlockSignal[(SyncBestBlockPhase * SyncIntegLen
+								+ DecodePipe[SyncBestBlockPhase].Ptr) * FreqOffsets + SyncBestFreqOffset] / BestNoise });
 
 							for ( size_t Byte = 0; Byte < BitsPerSymbol; Byte++) {
 								uint8_t Char = Block&0xFF;

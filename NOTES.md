@@ -9,7 +9,7 @@ Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. Windo
 - Meant for other hams, so setup must be simple. First test radio: Yaesu FTdx10.
 
 ## Proposed
-- Electron + TypeScript app, SQLite history, modem engine as a separate C++ program.
+- SQLite history.
 - Engine adapted from fldigi's GPL-3.0 modem code; the app would be GPL-3.0 too.
 - Order: PSK31, then Olivia and Contestia (they share one code base), RTTY, THOR, then JTTY.
 
@@ -25,7 +25,11 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - Exchanges text with fldigi 4.2.03 in both directions, over virtual audio cables (`engine/RESULTS.md`).
 - `rig/`: reads frequency and mode from a shared `rigctld`, reconnects by itself, and has no transmit or settings code.
   Tested on Linux with Hamlib 4.5.5's simulated radio, with and without `--vfo`. Read an FTdx10 correctly on Windows, 2026-12-27.
+- `app/`: the desktop app (Electron, plain JavaScript), receive only. The engine runs inside it as WebAssembly, one build for
+  every system, compiled without transmit code (`engine/build-wasm.sh`). The app opens no sound output and has no network
+  access apart from `rigctld`. Tested on Linux with a virtual sound cable and simulated radio. Windows build not yet tried.
 
 ## Next
-1. Live audio in and out, receive only, then connect the chat window. Hide stray characters around Olivia and Contestia messages.
-2. RTTY and THOR.
+1. Try live receive with the FTdx10 on Windows.
+2. Pick out callsigns, one saved chat per callsign.
+3. RTTY and THOR.
