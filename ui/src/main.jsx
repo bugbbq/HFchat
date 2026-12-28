@@ -7,8 +7,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.jsx';
 import { start } from './receiver.js';
 import { useLook } from './store.js';
+import { theme, variables } from './theme.js';
 
-// Mantine's own theme, unchanged, as on ui.mantine.dev.
-const Root = () => <MantineProvider forceColorScheme={useLook()}><Notifications position="top-right" /><App /></MantineProvider>;
+const Root = () => <MantineProvider theme={theme} cssVariablesResolver={variables} forceColorScheme={useLook()}><Notifications position="top-right" /><App /></MantineProvider>;
 createRoot(document.getElementById('root')).render(<Root />);
 start();

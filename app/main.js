@@ -1,8 +1,8 @@
-// Ragchew desktop app. The window's page may use the radio's sound input and output, and its own files. It has no network
+// HFchat desktop app. The window's page may use the radio's sound input and output, and its own files. It has no network
 // access. It can ask to transmit, which is checked here and carried out by a separate program (rig/ptt.js) with its own time limit. This file goes online only to
-// send a logged contact to QRZ or World Radio League, check a key, or list logbooks, when the operator asks (upload.js).
+// send a logged contact, check a key, or list logbooks, when the operator asks (upload.js).
 import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme, net, protocol, safeStorage, session } from 'electron';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,10 +10,18 @@ import { Rig } from '../rig/rig.js';
 import { txProblem } from '../rig/bands.js';
 import { Store } from './store.js';
 import { Transmitter } from './transmit.js';
-import { Uploader, adifFile } from './upload.js';
+import { Uploader, adifFile, cloudAddress, sendUdp } from './upload.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ui = path.join(here, 'ui');
+// The app was called Ragchew until 0.8. Its page keeps that inner address, which nobody sees, because the settings are stored under it.
 const PAGE = 'app://ragchew/index.html', ours = url => url.startsWith('app://ragchew/');
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const now = path.join(app.getPath('appData'), 'hfchat'), before = path.join(app.getPath('appData'), 'ragchew'); let use = now;
+  // Bring the old folder along. If it is in use, because the old version is still open, carry on in it and try again next time.
+  if (existsSync(before) && !existsSync(path.join(now, 'history.db'))) { try { if (existsSync(now)) renameSync(now, `${now}-empty-${Date.now()}`); renameSync(before, now); } catch { if (existsSync(before)) use = before; } }
+  app.setPath('userData', use);
+}
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 app.commandLine.appendSwitch('disable-component-update');  // no downloads in the background
@@ -37,37 +45,42 @@ ipcMain.on('rig', (event, { host, port } = {}) => {
 });
 
 // Logbook keys are kept encrypted by the computer's own password store. The page can set them but never read them back.
-const uploader = new Uploader(), SERVICES = ['qrz', 'wrl'], keyFile = () => path.join(app.getPath('userData'), 'keys.json');
+const uploader = new Uploader(), SERVICES = ['qrz', 'wrl', 'cloudlog'], UDP = ['log4om', 'udp'], keyFile = () => path.join(app.getPath('userData'), 'keys.json');
 const keys = () => { try { return JSON.parse(readFileSync(keyFile(), 'utf8')); } catch { return {}; } };
 const service = s => { if (!SERVICES.includes(s)) throw new Error('Unknown logbook'); return s; };
 const key = s => { const k = keys()[service(s)]; if (!k) throw new Error('No key is saved for that logbook'); try { return safeStorage.decryptString(Buffer.from(k, 'base64')); } catch { throw new Error("The saved key can't be read any more. Please enter it again."); } };
 async function setKey(s, value) {
-  service(s); value = String(value ?? '').trim();
+  service(s); let url = ''; if (s === 'cloudlog' && value) { url = cloudAddress(String(value.url ?? '')); value = value.key; }
+  value = String(value ?? '').trim();
   if (value && (value.length > 500 || /[^\x21-\x7e]/.test(value))) throw new Error("That doesn't look like a key");
   if (value && !safeStorage.isEncryptionAvailable()) throw new Error("This computer can't store the key safely, so it wasn't saved");
+  if (url && !value) throw new Error('Enter the key too');
+  if (url) value = JSON.stringify({ url, key: value });
   if (value) await uploader.check(s, value);
   const all = keys(); if (value) all[s] = safeStorage.encryptString(value).toString('base64'); else delete all[s];
   writeFileSync(keyFile(), JSON.stringify(all), { mode: 0o600 });
 }
 async function upload(id, s, logbook) {
   const c = store.contact(id); if (!c) throw new Error('That contact is no longer in the log');
-  let result = 'sent'; try { if (s === 'wrl' && !logbook) throw new Error('Choose a World Radio League logbook first.'); await uploader.send(service(s), key(s), c, logbook && String(logbook).slice(0, 100)); } catch (e) { result = e.message; }
+  let result = 'sent'; try { if (UDP.includes(s)) await sendUdp(logbook?.host, logbook?.port, c); else { if (s === 'wrl' && !logbook) throw new Error('Choose a World Radio League logbook first.'); await uploader.send(service(s), key(s), c, logbook && String(logbook).slice(0, 100)); } } catch (e) { result = e.message; }
   store?.uploaded(id, s, result); return result;
 }
 async function exportLog() {
-  const list = store.contacts(), { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Export the contact log', defaultPath: 'ragchew-log.adi', filters: [{ name: 'ADIF log', extensions: ['adi'] }] });
+  const list = store.contacts(), { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Export the contact log', defaultPath: 'hfchat-log.adi', filters: [{ name: 'ADIF log', extensions: ['adi'] }] });
   if (canceled) return null;
   await writeFile(filePath, adifFile(list)); return list.length;
 }
 
 // The page can ask for these and nothing else.
 const ASK = {
-  chats: () => store.chats(), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call), moveChat: (from, to) => store.moveChat(from, to),
+  chats: () => store.chats(), keep: call => store.keep(call), drop: call => store.drop(call), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call), moveChat: (from, to) => store.moveChat(from, to),
   thread: call => ({ messages: store.thread(call), bands: store.bands(call) }), find: words => store.find(words),
   seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(),
   key: transmit, unkey: why => tx.stop(why ? String(why).slice(0, 200) : undefined), beat: () => tx.beat(), extend: seconds => tx.extend(Number(seconds)),
-  tune: (freq, mode) => { if (tx.busy) throw new Error('Ragchew is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
-  log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')),
+  tune: (freq, mode) => { if (tx.busy) throw new Error('HFchat is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
+  log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')), stations: () => uploader.stations(key('cloudlog')),
+  edit: what => { if (['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(what)) win?.webContents[what](); }, zoom: z => win?.webContents.setZoomFactor(Math.max(.7, Math.min(2, Number(z) || 1))),
+  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };
 ipcMain.handle('ask', (event, what, ...args) => {
@@ -78,7 +91,7 @@ ipcMain.handle('ask', (event, what, ...args) => {
 
 function open() {
   win = new BrowserWindow({
-    width: 1240, height: 840, minWidth: 760, minHeight: 480, title: 'Ragchew', backgroundColor: nativeTheme.shouldUseDarkColors ? '#242424' : '#ffffff',
+    width: 1280, height: 860, minWidth: 820, minHeight: 480, title: 'HFchat', backgroundColor: nativeTheme.shouldUseDarkColors ? '#242424' : '#ffffff',
     webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.webContents.on('will-navigate', e => e.preventDefault());
@@ -109,7 +122,7 @@ else {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
     const file = path.join(app.getPath('userData'), 'history.db');
     try { store = new Store(file); } catch (e) {
-      dialog.showErrorBox("Ragchew couldn't open your saved chats", `Nothing has been deleted. The file is:\n${file}\n\n${e.message}`);
+      dialog.showErrorBox("HFchat couldn't open your saved chats", `Nothing has been deleted. The file is:\n${file}\n\n${e.message}`);
       return app.quit();
     }
     open();

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { Store } from './store.js';
 
 test('chats span bands, survive a restart, and go only when deleted', t => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'ragchew-')), file = path.join(dir, 'history.db');
+  const dir = mkdtempSync(path.join(tmpdir(), 'hfchat-')), file = path.join(dir, 'history.db');
   t.after(() => rmSync(dir, { recursive: true }));
   let s = new Store(file);
   const msg = (id, at, call, text, more) => s.save({ id, t: at, call, text, mode: 'PSK31', hz: 1500, ...more });
@@ -14,7 +15,8 @@ test('chats span bands, survive a restart, and go only when deleted', t => {
   msg('b', 2, 'K7XDE', '100% copy');
   msg('c', 3, 'W4XAB', 'on twen', { band: '20m', freq: 14071000, unread: true });
   msg('c', 3, 'W4XAB', 'on twenty', { band: '20m', freq: 14071000, unread: true });   // text still arriving
-  msg('d', 4, null, 'who is this', { guess: 'K7XDE' });
+  msg('d', 4, null, 'who is this', { guess: 'K7XDE' }); assert.deepEqual(s.chats(), [], 'hearing a station does not start a chat');
+  s.keep('W4XAB', 1); s.keep('K7XDE', 1);
   s.close(); s = new Store(file);
 
   assert.deepEqual(s.chats().map(c => [c.call, c.text, c.count, c.unread]), [['W4XAB', 'on twenty', 2, 2], ['K7XDE', '100% copy', 1, 0]]);
@@ -32,6 +34,19 @@ test('chats span bands, survive a restart, and go only when deleted', t => {
 });
 test('a whole chat can join another', () => {
   const s = new Store(':memory:'), m = (id, call, t) => s.save({ id, t, call, me: false, text: id });
-  m('a', 'KD0WGB', 1); m('b', 'KD0W', 2); m('c', 'KD0WGB', 3); m('d', 'W4XAB', 4); s.moveChat('KD0W', 'KD0WGB');
-  assert.deepEqual(s.thread('KD0WGB').map(x => x.id), ['a', 'b', 'c']); assert.deepEqual(s.chats().map(c => c.call), ['W4XAB', 'KD0WGB']); assert.throws(() => s.moveChat('KD0WGB', '')); s.close();
+  m('a', 'KD0WGB', 1); m('b', 'KD0W', 2); m('c', 'KD0WGB', 3); m('d', 'W4XAB', 4); s.keep('W4XAB', 1); s.keep('KD0WGB', 1); s.keep('KD0W', 1); s.moveChat('KD0W', 'KD0WGB');
+  assert.deepEqual(s.thread('KD0WGB').map(x => x.id), ['a', 'b', 'c']); assert.deepEqual(s.chats().map(c => c.call).sort(), ['KD0WGB', 'W4XAB']); assert.throws(() => s.moveChat('KD0WGB', '')); s.close();
+});
+test('only the operator starts chats, and clearing the rest leaves them alone', () => {
+  const s = new Store(':memory:'), m = (id, call, t) => s.save({ id, t, call, me: false, text: id }); s.keep('K7XDE', 5); m('a', 'W4XAB', 9); m('b', null, 10);
+  assert.deepEqual(s.chats().map(c => [c.call, c.t, c.count]), [['K7XDE', null, 0]]); m('c', 'K7XDE', 11); s.keep('N0NEW', 20); assert.deepEqual(s.chats().map(c => c.call), ['N0NEW', 'K7XDE']);
+  s.removeUnsorted(); assert.deepEqual(s.heard().map(x => x.id), ['c']); s.drop('K7XDE'); assert.equal(s.thread('K7XDE').length, 1); s.close();
+});
+test('a history file from before 0.8 keeps its chats and contacts', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hfchat-')), file = path.join(dir, 'history.db'); t.after(() => rmSync(dir, { recursive: true }));
+  const d = new DatabaseSync(file); d.exec(`CREATE TABLE messages (id TEXT PRIMARY KEY, t INTEGER NOT NULL, call TEXT, me INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL, guess TEXT, unread INTEGER NOT NULL DEFAULT 0, freq INTEGER, band TEXT, mode TEXT, hz REAL) STRICT;
+    CREATE TABLE contacts (id INTEGER PRIMARY KEY, call TEXT NOT NULL, t_on INTEGER NOT NULL, t_off INTEGER NOT NULL, freq INTEGER, band TEXT, mode TEXT NOT NULL, rst_sent TEXT, rst_rcvd TEXT, name TEXT, qth TEXT, grid TEXT, notes TEXT, my_call TEXT NOT NULL, my_grid TEXT, qrz TEXT, wrl TEXT) STRICT;
+    INSERT INTO messages (id, t, call, text) VALUES ('a', 1, 'KD0WGB', 'hi'); INSERT INTO contacts (call, t_on, t_off, mode, my_call, wrl) VALUES ('KD0WGB', 1, 2, 'PSK31', 'N0CALL', 'sent')`); d.close();
+  let s = new Store(file); assert.deepEqual(s.chats().map(c => c.call), ['KD0WGB']); s.uploaded(1, 'cloudlog', 'sent'); s.uploaded(1, 'mode', 'x'); const c = s.contacts()[0]; assert.deepEqual([c.wrl, c.cloudlog, c.log4om, c.mode], ['sent', 'sent', null, 'PSK31']);
+  s.drop('KD0WGB'); s.close(); s = new Store(file); assert.deepEqual(s.chats(), [], 'not brought back at the next start'); s.close();
 });

@@ -6,11 +6,11 @@ const [platform = 'win32', arch = 'x64'] = process.argv.slice(2);
 const KEEP = [/^\/ui(\/|$)/, /^\/package\.json$/, /^\/app(\/|$)/, /^\/rig(\/|$)/, /^\/engine(\/|$)/];     // engine source goes along, as the GPL asks
 const DROP = /^\/ui\/public|^\/engine\/(build(\/|$)|samples)|\.test\.js$|^\/app\/package\.js$/;
 const [out] = await packager({
-  dir: '.', out: 'dist', overwrite: true, name: 'Ragchew', platform, arch, prune: false, asar: false,
+  dir: '.', out: 'dist', overwrite: true, name: 'HFchat', platform, arch, prune: false, asar: false,
   ignore: p => p !== '' && (!KEEP.some(k => k.test(p)) || DROP.test(p)),
-  extendInfo: { NSMicrophoneUsageDescription: "Ragchew listens to your radio's sound to decode text." },
+  extendInfo: { NSMicrophoneUsageDescription: "HFchat listens to your radio's sound to decode text." },
 });
-// The other languages only translate the browser engine's own menus, which Ragchew does not show.
+// The other languages only translate the browser engine's own menus, which HFchat does not show.
 const locales = path.join(out, 'locales');
 if (platform !== 'darwin') for (const f of readdirSync(locales)) if (!f.startsWith('en-US')) rmSync(path.join(locales, f));
 console.log(out);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alike, baseCall, lastSender, piece, turns, whose } from './calls.js';
+import { activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -48,7 +48,7 @@ test('calls without DE, as JTTY sends them', () => {
   assert.deepEqual(who('CQ W4XAB DE K7XDE k'), ['K7XDE', false, null]);
 });
 test('label shows whoever signed last', () => {
-  assert.equal(lastSender('CQ de W4XAB k  W4XAB de K7XDE hello'), 'K7XDE'); assert.equal(lastSender('CQ de W4X'), null); assert.equal(lastSender('hi'), null);
+  assert.equal(activity('CQ de W4XAB k  W4XAB de K7XDE hello').call, 'K7XDE'); assert.equal(activity('CQ de W4X').call, null); assert.equal(activity('hi').call, null);
 });
 test('a callsign cut short stays with the station you are working', () => {
   const on = { mine: 'AI4ZD', known: ['KD0WGB', 'KD0W'], partner: 'KD0WGB', talking: true };                        // from a real contact
@@ -68,4 +68,10 @@ test('another station on the frequency is still another station', () => {
   assert.deepEqual(who('name is Bob', { ...on, talking: false }), [null, false, null]);
   assert.deepEqual(who('CQ de KD0W', { known: ['KD0WGB'] }), [null, false, 'KD0WGB']);
   assert.ok(piece('KD0W', 'KD0WGB') && !piece('KD0WGB', 'KD0W') && !alike('W4XAB', 'K1ABC'));
+});
+test('what a signal is doing', () => {
+  const a = t => Object.values(activity(t + ' ', 'K1ABC')).join(' ');
+  assert.equal(a('CQ CQ de KD0WGB KD0WGB pse k'), 'cq KD0WGB '); assert.equal(a('CQ POTA CQ POTA de W4XAB k'), 'cq W4XAB '); assert.equal(a('CQ W4XAB CQ'), 'cq W4XAB ');
+  assert.equal(a('K1ABC K1ABC de W4XAB W4XAB k'), 'you W4XAB '); assert.equal(a('W4XAB de N0CALL hello k'), 'talk N0CALL W4XAB'); assert.equal(a('CQ CQ de W4XAB k W4XAB de N0CALL hi'), 'talk N0CALL W4XAB');
+  assert.equal(a('W4XAB de K1ABC hi'), 'me K1ABC W4XAB'); assert.equal(a('de W4XAB hi N0CALL'), 'talk W4XAB '); assert.equal(a('just some words'), 'unknown  '); assert.equal(addressed('W4XAB W4XAB de N0CALL hi'), 'W4XAB');
 });

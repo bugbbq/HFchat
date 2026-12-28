@@ -36,7 +36,7 @@ function hear(x) {
 }
 onmessage = ({ data }) => {
   if (data.port) data.port.onmessage = e => hear(e.data);
-  if ('deaf' in data) deaf = data.deaf;                                  // while sending, so Ragchew doesn't read itself
+  if ('deaf' in data) deaf = data.deaf;                                  // while sending, so HFchat doesn't read itself
   if (data.forget) filled = 0;
   if (data.open) open(data.open);
 };

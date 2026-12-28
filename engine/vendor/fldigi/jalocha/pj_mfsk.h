@@ -1932,7 +1932,7 @@ template <class Type=float>
 class MFSK_Receiver
 {
 public:
-// Ragchew addition: one entry per block written to the output, for hiding junk at message edges.
+// HFchat addition: one entry per block written to the output, for hiding junk at message edges.
 // SNR is averaged over SyncIntegLen blocks, Own is this block alone.
 	struct BlockInfo { Type SNR, Own; };
 	std::deque<BlockInfo> Blocks;
@@ -1992,7 +1992,7 @@ private:
 	CircularBuffer<uint64_t> *DecodePipe;
 // buffer for decoded characters
 	FIFO<uint8_t> Output;
-// Ragchew addition: the signal of every block still in DecodePipe, laid out phase, age, offset
+// HFchat addition: the signal of every block still in DecodePipe, laid out phase, age, offset
 	std::vector<float> BlockSignal;
 
 public:
@@ -2351,7 +2351,7 @@ private:
 				if (Dist < 0) Dist += BlockPhases;
 
 				if (Dist == (int)(BlockPhases / 2)) {
-					// Ragchew fix: NoiseEnergyPtr now points at the next row, which for the last
+					// HFchat fix: NoiseEnergyPtr now points at the next row, which for the last
 					// row is past the end of the array. Wrap to the first row instead.
 					if (BlockPhase + 1 >= BlockPhases) NoiseEnergyPtr = SyncNoiseEnergy.AbsPtr(0);
 					Type BestNoise = sqrt( NoiseEnergyPtr->Output);

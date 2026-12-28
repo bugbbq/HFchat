@@ -1,0 +1,46 @@
+import { ActionIcon, Button, Code, Group, Menu, Slider, Switch, Text, TextInput, Textarea } from '@mantine/core';
+import { IconPlus, IconVariable, IconWaveSine } from '@tabler/icons-react';
+import { useEffect, useRef, useState } from 'react';
+import { Dialog } from './Dialog.jsx';
+import { STARTERS, TAGS, expand } from './macros.js';
+import { createStore, settings, useStore } from './store.js';
+import { setDrive, tune, tx } from './transmit.js';
+
+const editing = createStore({ id: null });
+/** Opens the editor for one macro, or for a new one with 'new'. */
+export const editMacro = id => editing.set({ id });
+const macros = () => settings.get().macros ?? STARTERS;
+
+export function MacroEditor() {
+  const id = useStore(editing, s => s.id), [f, set] = useState({ title: '', text: '', now: true }), [bad, setBad] = useState({}), area = useRef(), close = () => editing.set({ id: null }), old = macros().find(m => m.id === id);
+  useEffect(() => { if (id) { set(old ?? { title: '', text: '', now: true }); setBad({}); } }, [id]);
+  const insert = tag => { const a = area.current, at = a?.selectionStart ?? f.text.length, end = a?.selectionEnd ?? at; set({ ...f, text: f.text.slice(0, at) + tag + f.text.slice(end) }); setTimeout(() => { a?.focus(); a?.setSelectionRange(at + tag.length, at + tag.length); }, 60); };
+  const save = e => {
+    e.preventDefault(); const { unknown } = expand(f.text, {}), b = { title: f.title.trim() ? '' : 'Give it a name', text: !f.text.trim() ? 'Enter what it sends' : unknown.length ? `HFchat doesn't have ${unknown.join(', ')}. Pick from Insert variable.` : '' };
+    if (b.title || b.text) return setBad(b);
+    const m = { id: old?.id ?? crypto.randomUUID(), title: f.title.trim(), text: f.text.trim(), now: f.now }; settings.set({ macros: old ? macros().map(x => (x.id === id ? m : x)) : [...macros(), m] }); close();
+  };
+  return (
+    <Dialog opened={!!id} onClose={close} title={old ? 'Edit macro' : 'New macro'} size="lg" centered><form onSubmit={save}>
+      <TextInput label="Name" description="Shown on the button." value={f.title} error={bad.title} maxLength={20} data-autofocus onChange={e => set({ ...f, title: e.currentTarget.value })} />
+      <Textarea ref={area} mt="md" label="What it sends" description="Your callsigns are added for you, unless the text has them already." autosize minRows={3} maxRows={8} maxLength={1000} value={f.text} error={bad.text} spellCheck={false} onChange={e => set({ ...f, text: e.currentTarget.value })} />
+      <Menu position="bottom-start" shadow="md" width={330}><Menu.Target><Button mt="xs" size="xs" variant="default" leftSection={<IconVariable size={16} stroke={1.5} />}>Insert variable</Button></Menu.Target>
+        <Menu.Dropdown mah={300} style={{ overflow: 'auto' }}>{Object.entries(TAGS).map(([t, [what]]) => <Menu.Item key={t} onClick={() => insert(`<${t}>`)} rightSection={<Code>{`<${t}>`}</Code>}>{what}</Menu.Item>)}</Menu.Dropdown></Menu>
+      <Text size="xs" c="dimmed" mt={6}>The names are the same as in fldigi.</Text>
+      <Switch mt="md" label="Send as soon as it's clicked" description="Turn this off to put the text in the message box first, so you can change it." checked={f.now} onChange={e => set({ ...f, now: e.currentTarget.checked })} />
+      <Group justify="space-between" mt="lg">{old ? <Button variant="subtle" color="red" onClick={() => { settings.set({ macros: macros().filter(m => m.id !== id) }); close(); }}>Delete macro</Button> : <span />}<Group><Button variant="default" onClick={close}>Cancel</Button><Button type="submit">Save</Button></Group></Group></form></Dialog>);
+}
+/** What opens under the message box: macros, the sound level, and a tone to set it by. */
+export function Tools({ use, no }) {
+  const list = useStore(settings, s => s.macros) ?? STARTERS, drive = useStore(settings, s => s.drive), busy = useStore(tx, s => s.phase !== 'idle'), tuning = useStore(tx, s => s.phase !== 'idle' && s.chat === 'tune');
+  return (
+    <div className="tools" id="tools">
+      <section aria-label="Macros"><Group justify="space-between" mb={6}><Text size="sm" fw={600} component="h3">Macros</Text><Text size="xs" c="dimmed" id="how">Click to send, right-click to edit</Text></Group>
+        <Group gap={6}>{list.map(m => <Button key={m.id} size="xs" variant="default" aria-describedby="how" title={m.text} onClick={() => use(m)} onContextMenu={e => { e.preventDefault(); editMacro(m.id); }}>{m.title}</Button>)}
+          <ActionIcon size={30} variant="subtle" aria-label="New macro" title="New macro" onClick={() => editMacro('new')}><IconPlus size={18} stroke={1.5} /></ActionIcon></Group></section>
+      <section aria-label="Sound level"><Group justify="space-between" mb={6}><Text size="sm" fw={600} component="h3">Sound level</Text><Text size="xs" c="dimmed" className="num">{drive}%</Text></Group>
+        <Group gap="md" wrap="nowrap"><Slider flex={1} value={drive} onChange={setDrive} min={1} max={100} label={v => `${v}%`} thumbLabel="Sound level" />
+          <Button size="xs" variant="default" leftSection={<IconWaveSine size={16} stroke={1.5} />} disabled={busy || no} title="Sends a steady tone, for up to a minute" onClick={tune}>{tuning ? 'Tuning' : 'Tune'}</Button></Group>
+        <Text size="xs" c="dimmed" mt={6}>{tuning ? 'Raise the level until the ALC meter just moves, then back off a little.' : 'Tune sends a steady tone while you set the level.'}</Text></section>
+    </div>);
+}

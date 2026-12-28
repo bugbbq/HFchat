@@ -11,7 +11,7 @@ export class Transmitter {
   get busy() { return this.#on; }
   #start() {
     if (this.#child?.connected) return this.#child;
-    const c = this.#child = fork(PROGRAM, [], { execArgv: [], env: { ...process.env, RAGCHEW_PTT: '1' }, stdio: 'ignore' });
+    const c = this.#child = fork(PROGRAM, [], { execArgv: [], env: { ...process.env, HFCHAT_PTT: '1' }, stdio: 'ignore' });
     c.on('message', m => {
       if (m.id) { const a = this.#asked.get(m.id); this.#asked.delete(m.id); m.error ? a?.fail(new Error(m.error)) : a?.done(); return; }
       if (m.off) this.#on = false;
@@ -19,14 +19,14 @@ export class Transmitter {
     });
     const gone = () => {
       if (this.#child !== c) return;
-      this.#child = null; for (const a of this.#asked.values()) a.fail(new Error("The part of Ragchew that keys the radio stopped")); this.#asked.clear();
+      this.#child = null; for (const a of this.#asked.values()) a.fail(new Error("The part of HFchat that keys the radio stopped")); this.#asked.clear();
       if (this.#on) { this.onState({ on: false, why: 'Sending stopped unexpectedly' }); this.#start().send({ rescue: true, ...this.#at }); }
     };
     c.on('exit', gone); c.on('error', gone);
     return c;
   }
   key({ host, port }, seconds, longest) {
-    if (this.#on) return Promise.reject(new Error('Ragchew is already sending'));
+    if (this.#on) return Promise.reject(new Error('HFchat is already sending'));
     this.#on = true; this.#at = { host, port }; const id = ++this.#next;
     return new Promise((done, fail) => { this.#asked.set(id, { done, fail: e => { if (this.#child) this.#on = false; fail(e); } }); this.#start().send({ id, key: seconds, longest, host, port }); });
   }

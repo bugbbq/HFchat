@@ -15,7 +15,7 @@ The numbers below are from Linux. Earlier runs on macOS and Linux agreed within 
 ## Checked against fldigi 4.2.03, 2026-12-28
 
 Real fldigi on Linux over virtual audio cables, clean signal at 1500 Hz, one 66-character message per mode.
-The whole message was read in both directions, fldigi to Ragchew and Ragchew to fldigi, in PSK31, PSK63,
+The whole message was read in both directions, fldigi to HFchat and HFchat to fldigi, in PSK31, PSK63,
 Olivia 8/250, 8/500, 16/500 and Contestia 8/250, 8/500.
 
 - Olivia and Contestia print a few stray characters just before and after a message, in fldigi as well as here.

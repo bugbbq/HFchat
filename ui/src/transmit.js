@@ -32,7 +32,7 @@ export async function findOutputs() {
   if (mine && mine.id !== s.output) settings.set({ output: mine.id });
   set({ outputs: all });
 }
-/** Why sending isn't possible just now, or ''. `setup` is true if Settings can fix it. */
+/** Why sending isn't possible just now, or ''. `setup` is true if Setup can fix it. */
 export function blocked(s, r, t) {
   if (!s.sendOn) return { why: 'Sending is turned off', setup: 'transmit' };
   if (!s.call) return { why: 'Set your callsign to send', setup: 'station' };
@@ -77,16 +77,21 @@ export function type(typed) {
   set({ typed, full: false }); if (now) follow(now);
 }
 
+// A steady tone, as strong as a message ever gets, with soft edges.
+function tone(hz, seconds) {
+  const n = seconds * RATE, edge = RATE / 50, sound = new Float32Array(n); for (let i = 0; i < n; i++) sound[i] = .9 * Math.min(1, i / edge, (n - 1 - i) / edge) * Math.sin(2 * Math.PI * hz * i / RATE);
+  return { sound, seconds, starts: new Int32Array(0) };
+}
 async function run(mode, hz, width, message, more) {
-  if (now || tx.get().phase !== 'idle') throw new Error('Ragchew is already sending');
-  const s = settings.get(); if (!s.sendOn) throw new Error('Sending is turned off in Settings');
+  if (now || tx.get().phase !== 'idle') throw new Error('HFchat is already sending');
+  const s = settings.get(); if (!s.sendOn) throw new Error('Sending is turned off in Setup');
   const me = now = { why: '', cut: false, pos: 0, limit: s.limit, ...message }; let finished; const over = new Promise(done => { finished = done; });
   me.stop = (why, bad) => { if (me.cut) return; me.cut = true; me.why = why; me.bad = bad; if (me.gain) me.gain.gain.setTargetAtTime(0, me.ctx.currentTime, .003); set({ phase: 'stopping' }); if (me.asked) ask('unkey', why).catch(() => {}); finished(); };
   set({ ...IDLE, phase: 'starting', problem: '', stuck: false, ...more }); let beat = 0, keyed = false;
   try {
-    const { sound, seconds, starts } = await voice.ask({ mode: mode === 'Test' ? mode : engineName(mode), hz, text: me.text });
-    if (!sound) throw new Error(`Ragchew can't send ${mode}`);
-    if (mode !== 'Test' && seconds > s.limit) throw new Error(`That would take ${clock(seconds)}, and your limit is ${clock(s.limit)}. Send it in shorter parts, or in a faster mode.`);
+    const { sound, seconds, starts } = mode === 'Tune' ? tone(hz, Math.min(60, s.limit)) : await voice.ask({ mode: mode === 'Test' ? mode : engineName(mode), hz, text: me.text });
+    if (!sound) throw new Error(`HFchat can't send ${mode}`);
+    if (mode !== 'Test' && mode !== 'Tune' && seconds > s.limit) throw new Error(`That would take ${clock(seconds)}, and your limit is ${clock(s.limit)}. Send it in shorter parts, or in a faster mode.`);
     Object.assign(me, { seconds, starts, total: sound.length });
     const ctx = me.ctx = new AudioContext({ sampleRate: RATE, sinkId: s.output, latencyHint: 'balanced' });
     await ctx.audioWorklet.addModule('./player.js');
@@ -98,7 +103,7 @@ async function run(mode, hz, width, message, more) {
     if (ctx.state !== 'running' || ctx.sinkId !== s.output) throw new Error("The sound output to the radio couldn't be opened");
     if (me.cut) throw new Error(me.why);
     deafen(true); me.deaf = true; me.asked = true;
-    await ask('key', { hz, width, seconds: seconds + 4, longest: mode === 'Test' ? undefined : s.limit + 4 }); keyed = true;
+    await ask('key', { hz, width, seconds: seconds + 4, longest: mode === 'Test' || mode === 'Tune' ? undefined : s.limit + 4 }); keyed = true;
     if (!me.cut) {
       await sleep(80);                                                      // let the radio change over
       let last = ctx.currentTime, still = 0;
@@ -134,7 +139,7 @@ export const setDrive = drive => { settings.set({ drive }); if (now?.gain && !no
 
 /**
  * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.
- * `chat` names the box, so more can be typed there meanwhile. `canned`: the text is Ragchew's own, so it isn't put back.
+ * `chat` names the box, so more can be typed there meanwhile. `canned`: the text is HFchat's own, so it isn't put back.
  */
 export async function send(typed, to, chat, canned = false) {
   const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
@@ -147,6 +152,8 @@ export async function send(typed, to, chat, canned = false) {
     return r.left.slice(Math.max(canned ? typed.length : 0, r.done ? r.typed.length : typedBy(r, n))).replace(/^\s+/, '');
   } catch (e) { set({ problem: e.message }); const left = e.typed || typed; return canned ? left.slice(typed.length).trimStart() : left; }
 }
+/** Sends a tone where the next message would go, for setting the sound level, until Stop, a minute, or the time limit. */
+export async function tune() { try { const r = await run('Tune', settings.get().hz, 31, { text: '' }, { chat: 'tune' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
 export async function sendTest() { try { const r = await run('Test', 1500, 31, { text: `test de ${settings.get().call}` }, { chat: 'test' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
 
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && now) { e.preventDefault(); e.stopPropagation(); stop(); } }, true);

@@ -4,7 +4,7 @@ commit 61b97f4133c488063f3de1795c894d22d5032e8a.
 
 First change, made 2026-12-27: in `jalocha/pj_mfsk.h`, `ProcessSymbol` read the noise level one row past the end of an
 array when a message happened to line up with the last block phase, losing roughly 1 strong message in
-64 (Contestia-8) to 128 (Olivia-8). It now wraps to the first row. Search for "Ragchew fix".
+64 (Contestia-8) to 128 (Olivia-8). It now wraps to the first row. Search for "HFchat fix".
 
 Second change, made 2026-12-28, same file: the receiver also reports how strong each decoded block was (`Blocks`), so that
-`engine/modem.h` can drop junk at the edges of a message. Search for "Ragchew addition". Decoding itself is unchanged.
+`engine/modem.h` can drop junk at the edges of a message. Search for "HFchat addition". Decoding itself is unchanged.

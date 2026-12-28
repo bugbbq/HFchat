@@ -1,27 +1,35 @@
-import { Badge, Button, Group, ScrollArea, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
-import { IconSearch } from '@tabler/icons-react';
-import { ChatMenu } from './ChatMenu.jsx';
-import { HEARD, chat, open, search } from './messages.js';
-import { pick, rx } from './receiver.js';
+import { ActionIcon, Badge, Button, Group, ScrollArea, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
+import { IconPlus, IconSearch } from '@tabler/icons-react';
+import { ChatMenu, newChat } from './ChatMenu.jsx';
+import { ALL, HEARD, chat, open, search } from './messages.js';
+import { rx } from './receiver.js';
+import { listenIn, openChat, respond } from './respond.js';
 import { when } from './sessions.js';
 import { settings, useStore } from './store.js';
 
-const Row = ({ title, side, text, current, badge, dim, ...rest }) => (
-  <UnstyledButton className="row" aria-current={current} data-dim={dim || undefined} {...rest}>
-    <Group justify="space-between" gap="xs" wrap="nowrap"><Group gap="xs" wrap="nowrap"><Text size="sm" fw={600} className="name" truncate>{title}</Text>{badge ? <Badge size="sm" circle={badge < 10} aria-label={`${badge} new`}>{badge}</Badge> : null}</Group><Text size="xs" c="dimmed" className="num">{side}</Text></Group>
-    <Text size="xs" c="dimmed" truncate>{text}</Text></UnstyledButton>);
-
-function Heard() {
-  const signals = useStore(rx, s => s.signals), listening = useStore(rx, s => s.listening), view = useStore(chat, s => s.view), heard = useStore(chat, s => s.heard), live = useStore(chat, s => s.live);
-  const mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz), mine = useStore(settings, s => s.call), unsorted = heard.filter(m => !m.call && !m.me && m.id !== live?.id).length;
-  const list = [...signals].sort((a, b) => b.on - a.on || a.hz - b.hz);
+const GROUPS = [['you', 'Calling you'], ['cq', 'Calling CQ'], ['talk', 'In conversation'], ['unknown', 'Not identified yet']];
+const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'Just ended' : `Ended ${Math.floor(s / 60)} min ago`; };
+/** One station, or two in conversation, found on the band: who, where, and what the operator can do about it. */
+function Station({ s, tuned, practice }) {
+  const who = s.kind === 'me' ? 'You' : s.call ?? 'Unknown station';
   return (
-    <section className="heard" aria-label="Heard">
-      <Group justify="space-between" className="head"><Title order={2} size="sm">Heard</Title>
-        <Button size="compact-xs" variant={view === HEARD ? 'light' : 'default'} onClick={() => open(HEARD)}>All messages{unsorted ? ` (${unsorted} unsorted)` : ''}</Button></Group>
-      <ScrollArea.Autosize mah="32vh" scrollbars="y" type="auto"><div className="list">
-        {list.map(s => <Row key={s.id} dim={!s.on} current={s.mode === mode && Math.abs(s.hz - hz) < 20} title={mine && s.call === mine ? 'You' : s.call ?? 'Unknown station'} side={`${s.mode} · ${s.hz}`} text={s.text.trim().slice(-90) || 'Reading'} onClick={() => pick(s)} />)}
-        {!list.length && <Text size="sm" c="dimmed" px="xs">{listening ? 'No signals found yet. Stations on this part of the band appear here.' : 'Not listening.'}</Text>}</div>
+    <li className="station" data-kind={s.kind} data-tuned={tuned || undefined}>
+      <Group justify="space-between" gap="xs" wrap="nowrap"><Text size="sm" fw={600} truncate>{s.kind === 'talk' && s.other ? <>{who} <Text span inherit fw={400} c="dimmed">with</Text> {s.other}</> : who}</Text><Text size="xs" c="dimmed" className="num">{s.on ? `${s.mode} · ${s.hz}` : ago(s.last)}</Text></Group>
+      <Group gap={6} mt={6} wrap="nowrap">
+        {s.kind === 'you' && <Button size="compact-xs" aria-label={`Open a chat with ${s.call}`} disabled={practice} onClick={() => openChat(s)}>Open chat</Button>}
+        {s.kind === 'cq' && <Button size="compact-xs" aria-label={`Respond to ${s.call}`} disabled={practice} title={practice ? 'Not with a practice recording' : `Calls ${s.call} and opens a chat`} onClick={() => respond(s)}>Respond</Button>}
+        <Button size="compact-xs" variant="default" aria-label={`${tuned ? 'Listening' : 'Listen in'}, ${who} at ${s.hz} hertz`} aria-pressed={tuned} onClick={() => listenIn(s)}>{tuned ? 'Listening' : 'Listen in'}</Button></Group>
+    </li>);
+}
+function Heard() {
+  const signals = useStore(rx, s => s.signals), listening = useStore(rx, s => s.listening), practice = useStore(rx, s => s.source.startsWith('practice:')), view = useStore(chat, s => s.view), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
+  const groups = GROUPS.map(([kind, title]) => ({ title, list: signals.filter(s => (s.kind === 'me' ? 'talk' : s.kind) === kind) })).filter(g => g.list.length);
+  return (
+    <section className="heard" aria-label="On the band">
+      <Group justify="space-between" className="head"><Title order={2} size="sm">On the band</Title><Button size="compact-xs" variant={view === ALL ? 'light' : 'subtle'} onClick={() => open(ALL)}>History</Button></Group>
+      <ScrollArea.Autosize mah="44vh" scrollbars="y" type="auto"><div className="list">
+        {groups.map(g => <div key={g.title}><Text size="xs" fw={600} c="dimmed" component="h3" className="group">{g.title}</Text><ul>{g.list.map(s => <Station key={s.id} s={s} practice={practice} tuned={view === HEARD && s.mode === mode && Math.abs(s.hz - hz) < 20} />)}</ul></div>)}
+        {!groups.length && <Text size="sm" c="dimmed" px="xs">{listening ? 'No stations found yet. They appear here as soon as one is heard.' : 'Not listening.'}</Text>}</div>
       </ScrollArea.Autosize>
     </section>);
 }
@@ -30,11 +38,14 @@ export function Sidebar() {
   return (
     <nav aria-label="Stations and chats"><Heard />
       <section className="chats" aria-label="Chats">
-        <Title order={2} size="sm" className="head">Chats</Title>
-        <TextInput mx="md" mb="xs" size="sm" value={words} onChange={e => search(e.currentTarget.value)} leftSection={<IconSearch size={16} stroke={1.5} />} placeholder="Search calls and messages" aria-label="Search calls and messages" />
+        <Group justify="space-between" className="head"><Title order={2} size="sm">Chats</Title><ActionIcon size="sm" variant="subtle" aria-label="New chat" title="New chat" onClick={newChat}><IconPlus size={18} stroke={1.5} /></ActionIcon></Group>
+        {(chats.length > 0 || words) && <TextInput mx="md" mb="xs" size="sm" value={words} onChange={e => search(e.currentTarget.value)} leftSection={<IconSearch size={16} stroke={1.5} />} placeholder="Search chats" aria-label="Search calls and messages" />}
         <ScrollArea flex={1} scrollbars="y" type="auto"><div className="list">
-          {shown.map(c => { const w = when(c.t); return <div className="chat" key={c.call}><Row current={view === c.call} title={c.call} badge={c.unread} side={w.day === 'Today' ? w.time : w.day} text={(c.me ? 'You: ' : '') + c.text.replace(/\s+/g, ' ')} onClick={() => open(c.call)} /><ChatMenu call={c.call} className="more" /></div>; })}
-          {!shown.length && <Text size="sm" c="dimmed" px="xs">{words.trim() ? 'No chats match that search.' : 'Chats appear here when Ragchew hears a clear callsign on the signal you picked.'}</Text>}</div>
+          {shown.map(c => { const w = c.t && when(c.t); return <div className="chat" key={c.call}>
+            <UnstyledButton className="row" aria-current={view === c.call} onClick={() => open(c.call)}>
+              <Group justify="space-between" gap="xs" wrap="nowrap"><Group gap="xs" wrap="nowrap"><Text size="sm" fw={600} className="name" truncate>{c.call}</Text>{c.unread ? <Badge size="sm" circle={c.unread < 10} aria-label={`${c.unread} new`}>{c.unread}</Badge> : null}</Group><Text size="xs" c="dimmed" className="num">{w ? (w.day === 'Today' ? w.time : w.day) : ''}</Text></Group>
+              <Text size="xs" c="dimmed" truncate>{c.text ? (c.me ? 'You: ' : '') + c.text.replace(/\s+/g, ' ') : 'No messages yet'}</Text></UnstyledButton><ChatMenu call={c.call} className="more" /></div>; })}
+          {!shown.length && <Text size="sm" c="dimmed" px="xs">{words.trim() ? 'No chats match that search.' : 'Respond to a station above, or add one with +. Only stations you choose appear here.'}</Text>}</div>
         </ScrollArea>
       </section></nav>);
 }

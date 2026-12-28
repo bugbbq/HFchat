@@ -1,8 +1,9 @@
-// Sends logged contacts to QRZ and World Radio League, and writes ADIF, the file format every logging program reads.
-// The only two places Ragchew ever contacts on the internet are the addresses in SITES, and only for a contact the
-// operator chose to send, to check a key, or to list the logbooks to choose from.
+// Sends logged contacts to QRZ, World Radio League and Cloudlog or Wavelog, passes them to other programs as ADIF over UDP
+// (Log4OM and many more), and writes ADIF files. HFchat contacts only the addresses in SITES and the ones the operator typed in,
+// and only for a contact the operator chose to send, to check a key, or to list what there is to choose from.
+import { createSocket } from 'node:dgram';
 const SITES = { qrz: 'https://logbook.qrz.com/api', wrl: 'https://api.worldradioleague.com/v1' };
-const AGENT = 'Ragchew/0.7 (amateur radio digital chat)';
+const AGENT = 'HFchat/0.8 (amateur radio digital chat)';
 const GRID = /^[A-R]{2}(\d{2}([A-X]{2}(\d{2})?)?)?$/i;
 
 /** ADIF's names for a mode: ["PSK", "PSK31"], ["OLIVIA", "OLIVIA 8/250"], ["CONTESTI", "CONTESTI 8/500"]. */
@@ -23,14 +24,31 @@ export function adif(c) {
     return `<${k}:${s.length}>${s}`;
   }).join(' ') + ' <EOR>';
 }
-export const adifFile = list => `Ragchew contact log\n<ADIF_VER:5>3.1.4 <PROGRAMID:7>Ragchew <EOH>\n${list.map(adif).join('\n')}\n`;
+const HEAD = '<ADIF_VER:5>3.1.4 <PROGRAMID:6>HFchat <EOH>\n';
+export const adifFile = list => `HFchat contact log\n${HEAD}${list.map(adif).join('\n')}\n`;
 
 function wrlBody(c, logbook) {
   const [mode, sub] = adifMode(c.mode), grid = g => (GRID.test(g ?? '') ? g : null);
   // World Radio League refuses a contact with an empty or unknown field, so only filled ones go.
-  const f = { programId: 'ragchew', logbookId: logbook, call: c.call, timestamp: new Date(c.t_on).toISOString().replace(/\.\d+Z$/, 'Z'), freq: c.freq && c.freq / 1e6, band: c.band, mode: mode === 'PSK' ? sub : mode,
+  const f = { programId: 'hfchat', logbookId: logbook, call: c.call, timestamp: new Date(c.t_on).toISOString().replace(/\.\d+Z$/, 'Z'), freq: c.freq && c.freq / 1e6, band: c.band, mode: mode === 'PSK' ? sub : mode,
     rstSent: c.rst_sent, rstRcvd: c.rst_rcvd, stationCallsign: c.my_call, myGridsquare: grid(c.my_grid), name: c.name, gridsquare: grid(c.grid), qth: c.qth, notes: c.notes };
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v));
+}
+
+/** The address of a Cloudlog or Wavelog, as typed or copied from the browser, down to the part before /index.php. */
+export function cloudAddress(typed) {
+  let u; try { u = new URL(/^https?:\/\//i.test(typed.trim()) ? typed.trim() : `https://${typed.trim()}`); } catch { throw new Error("That doesn't look like a web address"); }
+  if (u.username || u.password) throw new Error("Leave the user name and password out of the address");
+  return u.origin + u.pathname.replace(/\/index\.php.*$/i, '').replace(/\/+$/, '');
+}
+/** Passes one contact to another program. UDP gives no answer, so this only says that it was handed over. */
+export function sendUdp(host, port, contact) {
+  host = String(host ?? '').trim(); port = Number(port);
+  if (!host || !(Number.isInteger(port) && port > 0 && port < 65536)) return Promise.reject(new Error('Enter its address and port in Setup, under Logging.'));
+  return new Promise((done, fail) => {
+    const s = createSocket(host.includes(':') ? 'udp6' : 'udp4'), bad = e => { s.close(); fail(new Error(`It couldn't be passed on to ${host} port ${port} (${e.code ?? e.message}).`)); };
+    s.once('error', bad); s.send(HEAD + adif(contact), port, host, e => { if (e) return bad(e); s.close(); done(); });
+  });
 }
 
 export class Uploader {
@@ -58,7 +76,7 @@ export class Uploader {
     let e = {}; try { e = JSON.parse(r.body).error ?? {}; } catch { /* not JSON */ }
     if (e.code === 'DUPLICATE_CONTACT') return;
     if (r.status === 401) throw new Error("World Radio League didn't accept the key.");
-    if (e.code === 'LOGBOOK_REQUIRED') throw new Error('World Radio League needs to know which logbook to use. Choose one in Settings, under Logging.');
+    if (e.code === 'LOGBOOK_REQUIRED') throw new Error('World Radio League needs to know which logbook to use. Choose one in Setup, under Logging.');
     if (r.status === 404 && e.field === 'logbookId') throw new Error('World Radio League no longer has that logbook. Choose another one.');
     throw new Error(e.message ? `World Radio League refused it: ${e.message}${e.field ? ` (${e.field})` : ''}` : `World Radio League had a problem (error ${r.status}). Try again later.`);
   }
@@ -73,8 +91,26 @@ export class Uploader {
     }
     return all;
   }
+  // Cloudlog's own wording for problems is kept. Its key goes in the address when listing stations: its API has no other way.
+  async #cloud(saved, path, body) {
+    const { url, key } = JSON.parse(saved), r = await this.#call('Cloudlog', `${url}/index.php/api/${path(encodeURIComponent(key))}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...body }) } : {});
+    let a = null; try { a = JSON.parse(r.body); } catch { /* not JSON */ }
+    if (r.status >= 200 && r.status < 300 && a) return a;
+    if (a?.reason) throw new Error(/api key/i.test(a.reason) ? "Cloudlog didn't accept the key. It has to allow both reading and writing." : `Cloudlog refused it: ${a.reason}`);
+    throw new Error(r.status === 200 ? "There's no Cloudlog at that address." : `Cloudlog had a problem (error ${r.status}). Check the address.`);
+  }
+  /** The station locations in a Cloudlog account: [{ id, name }], the one in use first. */
+  async stations(saved) {
+    const a = await this.#cloud(saved, k => `station_info/${k}`); if (!Array.isArray(a)) throw new Error("There's no Cloudlog at that address.");
+    return a.filter(s => s?.station_id).sort((x, y) => (y.station_active ? 1 : 0) - (x.station_active ? 1 : 0)).map(s => ({ id: String(s.station_id), name: [s.station_profile_name, s.station_callsign].filter(Boolean).join(', ') || `Station ${s.station_id}` }));
+  }
+  async #toCloud(saved, c, station) {
+    if (!station) throw new Error('Choose a Cloudlog station in Setup, under Logging.');
+    const a = await this.#cloud(saved, () => 'qso', { station_profile_id: station, type: 'adif', string: adif(c) }), why = (a.messages ?? []).join(' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!(a.imported_count > 0) && !/duplicate/i.test(why)) throw new Error(`Cloudlog refused it: ${why || 'no reason given'}`);
+  }
   /** Resolves if the logbook has the contact, now or already; otherwise throws an Error to show the operator. */
-  send(service, key, contact, logbook) { return service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'INSERT', ADIF: adif(contact) }) : this.#wrl('/contacts', key, wrlBody(contact, logbook)); }
+  send(service, key, contact, logbook) { return service === 'cloudlog' ? this.#toCloud(key, contact, logbook) : service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'INSERT', ADIF: adif(contact) }) : this.#wrl('/contacts', key, wrlBody(contact, logbook)); }
   /** Checks a key without logging anything. */
-  async check(service, key) { await (service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'STATUS' }) : this.#wrl('/me', key)); }
+  async check(service, key) { await (service === 'cloudlog' ? this.stations(key) : service === 'qrz' ? this.#qrz({ KEY: key, ACTION: 'STATUS' }) : this.#wrl('/me', key)); }
 }

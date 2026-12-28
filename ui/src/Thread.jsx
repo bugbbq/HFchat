@@ -1,18 +1,20 @@
 import { ActionIcon, Anchor, Badge, Button, Divider, Group, Text, TextInput, Title, Tooltip } from '@mantine/core';
-import { IconArrowForwardUp, IconCheck, IconTrash } from '@tabler/icons-react';
+import { IconArrowForwardUp, IconCheck, IconEar, IconTrash } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Band } from './App.jsx';
 import { ChatMenu } from './ChatMenu.jsx';
 import { Composer } from './Composer.jsx';
 import { Dialog } from './Dialog.jsx';
 import { LogContact } from './LogContact.jsx';
-import { baseCall } from './calls.js';
-import { HEARD, chat, clearUnsorted, discard, move, open } from './messages.js';
+import { addressed, baseCall } from './calls.js';
+import { ALL, HEARD, chat, clearUnsorted, discard, move, spot } from './messages.js';
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { rx } from './receiver.js';
+import { respond } from './respond.js';
 import { loggedAs, sessions, when } from './sessions.js';
 import { settings, useStore } from './store.js';
+import { tx } from './transmit.js';
 
 function MoveForm({ m }) {
   const [call, set] = useState(m.call ? '' : m.guess ?? ''), [bad, setBad] = useState('');
@@ -20,16 +22,18 @@ function MoveForm({ m }) {
     <TextInput size="xs" value={call} error={bad} onChange={e => { set(e.currentTarget.value.toUpperCase()); setBad(''); }} placeholder="Callsign" maxLength={16} spellCheck={false} aria-label="Callsign of the sender" autoFocus={!!m.call} />
     <Button size="xs" type="submit" variant="default">Move to chat</Button>{!m.call && <Button size="xs" variant="subtle" color="gray" onClick={() => discard(m.id)}>Discard</Button>}</form>;
 }
-function Bubble({ m, live, heard }) {
+/** `side` colours what other people say to each other; blue stays for the operator. `other` is who an overheard message was for. */
+function Bubble({ m, live, heard, sort, side, other }) {
   const [moving, setMoving] = useState(false), mine = useStore(settings, s => s.call), hail = mine && !m.me && m.text.toUpperCase().includes(mine), sorted = m.call || m.me;
   const name = m.me ? (m.call ? `You to ${m.call}` : 'You') : m.call ?? (live ? 'Receiving' : 'Unknown station');
   return (
-    <div className="m" data-me={m.me ? true : undefined} data-live={live || undefined}>
-      {(heard || !sorted || hail) && <div className="who">{(heard || !sorted) && (m.call && !m.practice ? <Anchor component="button" size="sm" fw={500} onClick={() => open(m.call)}>{name}</Anchor> : <Text size="sm" fw={500}>{name}</Text>)}
+    <div className="m" data-me={m.me ? true : undefined} data-live={live || undefined} data-side={side || undefined}>
+      {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}</Text>}
+        {other && <Text size="sm" c="dimmed">Overheard, to {other}</Text>}
         {hail && <Badge size="sm" tt="none">Calling you</Badge>}{m.practice && <Text size="xs" c="dimmed">Practice, not saved</Text>}</div>}
       <div className="line"><Tooltip label={when(m.t).time} position={m.me ? 'left' : 'right'} openDelay={300}><p>{m.text}</p></Tooltip>
         {!heard && !live && !moving && <ActionIcon className="act" variant="subtle" color="gray" aria-label="Move to another chat" title="Move to another chat" onClick={() => setMoving(true)}><IconArrowForwardUp size={17} /></ActionIcon>}</div>
-      {(moving || (heard && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
+      {(moving || (sort && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
     </div>);
 }
 function Break({ s, call, log }) {
@@ -39,27 +43,42 @@ function Break({ s, call, log }) {
       <Group gap="xs" justify="center"><Band band={s.band} /><Text size="xs" c="dimmed">{[s.mode, s.freq && `${mhz(s.freq)} MHz`].filter(Boolean).join(' · ')}</Text>
         {call && (done ? <Badge variant="light" color="gray" tt="none" leftSection={<IconCheck size={12} />}>Logged</Badge> : <Anchor component="button" size="xs" onClick={() => log(s)}>Log contact</Anchor>)}</Group></div>);
 }
+/** The bar in place of the message box while listening to others: what can be done, and that nothing goes out. */
+function ListenBar({ calls, write }) {
+  const at = useStore(settings, s => s), mine = at.call;
+  return <Group justify="space-between" gap="xs"><Group gap="xs" wrap="nowrap"><IconEar size={20} stroke={1.5} aria-hidden /><div><Text size="sm" fw={500}>You're only listening</Text><Text size="xs" c="dimmed">Respond to start a chat with one of them.</Text></div></Group>
+    <Group gap="xs"><Button size="xs" variant="subtle" onClick={write}>Write to everyone here</Button>{calls.map(call => <Button key={call} size="xs" disabled={!mine} onClick={() => respond({ call, mode: at.mode, hz: at.hz })}>Respond to {call}</Button>)}</Group></Group>;
+}
 export function Thread({ openSettings }) {
-  const { view, thread, heard, practice, live, problem } = useStore(chat, s => s), listening = useStore(rx, s => s.listening), all = view === HEARD;
-  const mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz), [sure, ask] = useState(false), [logging, log] = useState(null), box = useRef(), stuck = useRef(true);
+  const { view, thread, heard, practice, live, problem, chats, active } = useStore(chat, s => s), listening = useStore(rx, s => s.listening), playing = useStore(rx, s => s.source.startsWith('practice:')), freq = useStore(rx, s => s.rig.freq), busy = useStore(tx, s => s.phase !== 'idle' && s.chat === HEARD);
+  const mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz), mine = useStore(settings, s => s.call), [sure, ask] = useState(false), [logging, log] = useState(null), [writing, write] = useState(false), box = useRef(), stuck = useRef(true);
+  const all = view === ALL, tap = view === HEARD, here = { mode, hz, freq: playing ? null : freq, practice: playing };
   // In a chat, text whose sender isn't clear yet shows at the end, so nothing is missed.
-  const extra = live && (all || live.call === view || (!live.call && !live.me)) ? live : null;
-  const saved = (all ? [...heard, ...practice].sort((a, b) => a.t - b.t) : thread).filter(m => m.id !== live?.id), groups = sessions(extra ? [...saved, extra] : saved);
-  useEffect(() => { stuck.current = true; }, [view]);
-  useLayoutEffect(() => { if (stuck.current && box.current) box.current.scrollTop = box.current.scrollHeight; });
-  const canClear = saved.some(m => !m.call);
+  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
+  const saved = (all ? every : tap ? spot(every, here) : thread).filter(m => m.id !== live?.id), shown = extra ? [...saved, extra] : saved, groups = sessions(shown);
+  // Whoever is heard first goes on the left, whoever answers on the right.
+  const sides = tap ? [...new Set(shown.filter(m => m.call && !m.me).map(m => m.call))] : [], recent = [...new Set(shown.filter(m => m.call && !m.me && m.t > Date.now() - 600000).map(m => m.call))].slice(-2);
+  const bottom = () => { if (stuck.current && box.current) box.current.scrollTop = box.current.scrollHeight; };
+  useEffect(() => { stuck.current = true; write(false); }, [view, mode, hz]);
+  useEffect(() => { const o = new ResizeObserver(bottom); o.observe(box.current); return () => o.disconnect(); }, []);
+  useLayoutEffect(bottom);
+  const loose = all && saved.some(m => !chats.some(c => c.call === m.call)), bar = tap && recent.length > 0 && !busy && !writing;
+  const title = all ? 'History' : tap ? (recent.length ? `Listening to ${recent.join(' and ')}` : 'Listening') : view;
+  const about = all ? 'Everything HFchat has read on the signals you picked, newest last' : tap ? `${mode} at ${hz} Hz${active ? '' : ', no signal right now'}` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes`;
   return (
-    <section className="thread" aria-labelledby="title">
-      <header><div><Title order={2} size="h4" id="title">{all ? 'All messages' : view}</Title><Text size="sm" c="dimmed">{all ? `Following ${mode} at ${hz} Hz. Only the signal you pick is saved.` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes`}</Text></div>
-        {!all ? saved.length > 0 && <ChatMenu call={view} /> : canClear && <Button variant="subtle" color="gray" size="xs" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => ask(true)}>Clear unsorted</Button>}</header>
+    <section className="thread" data-listening={tap || undefined} aria-labelledby="title">
+      <header><Group gap="sm" wrap="nowrap">{tap && <IconEar size={24} stroke={1.5} aria-hidden />}<div><Title order={2} size="h4" id="title">{title}</Title><Text size="sm" c="dimmed">{about}</Text></div></Group>
+        {!all && !tap ? <ChatMenu call={view} /> : all && loose && <Button variant="subtle" color="red" size="xs" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => ask(true)}>Clear history</Button>}</header>
       <div className="log" ref={box} role="log" aria-live="off" tabIndex={0} aria-label="Messages" onScroll={e => { const b = e.currentTarget; stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
-        {groups.map(s => <div className="session" key={s.id}><Break s={s} call={!all && s.messages.some(m => m.call === view) ? view : null} log={log} />{s.messages.map(m => <Bubble key={m.id} m={m} live={m === extra} heard={all} />)}</div>)}
-        {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all ? 'Nothing from this station is saved yet.' : listening ? 'Nothing decoded yet. Click a station on the waterfall or in the Heard list.' : "Choose your radio's sound input in Settings, or try a practice recording there."}</Text>}
+        {groups.map(s => <div className="session" key={s.id}><Break s={s} call={!all && !tap && s.messages.some(m => m.call === view) ? view : null} log={log} />
+          {s.messages.map(m => { const to = !m.me && mine && !all && !tap ? addressed(m.text) : null, other = to && to !== mine ? to : null;
+            return <Bubble key={m.id} m={m} live={m === extra} heard={all || tap} sort={all} other={other} side={other ? 'a' : tap && !m.me && m.call ? (sides.indexOf(m.call) === 1 ? 'b' : sides.indexOf(m.call) === 0 ? 'a' : 'c') : null} />; })}</div>)}
+        {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all && !tap ? 'Nothing from this station is saved yet.' : listening ? 'Nothing read here yet. Choose Listen in next to a station, or click a signal on the waterfall.' : "Choose your radio's sound input in Setup, or try a practice recording there."}</Text>}
       </div>
-      <footer>{problem && <Text size="xs" c="red" mb="xs">{problem}</Text>}<Composer to={all ? null : view} openSettings={openSettings} /></footer>
-      <Dialog opened={sure} onClose={() => ask(false)} title="Clear unsorted messages?" centered>
-        <Text size="sm">This removes every message that isn't in a chat. Your chats are kept. It can't be undone.</Text>
-        <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => ask(false)}>Keep</Button><Button color="red" onClick={() => { ask(false); clearUnsorted().catch(fail("That couldn't be deleted")); }}>Clear them</Button></Group></Dialog>
+      {!all && <footer>{problem && <Text size="xs" c="red" mb="xs">{problem}</Text>}{bar ? <ListenBar calls={playing ? [] : recent.filter(c => c !== mine)} write={() => write(true)} /> : <Composer key={view} to={tap ? null : view} openSettings={openSettings} />}</footer>}
+      <Dialog opened={sure} onClose={() => ask(false)} title="Clear the history?" centered>
+        <Text size="sm">This removes every message that isn't in one of your chats. Your chats are kept. It can't be undone.</Text>
+        <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => ask(false)}>Keep</Button><Button color="red" onClick={() => { ask(false); clearUnsorted().catch(fail("That couldn't be deleted")); }}>Clear history</Button></Group></Dialog>
       <LogContact session={logging} call={view} close={() => log(null)} openSettings={openSettings} />
     </section>);
 }

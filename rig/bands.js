@@ -7,7 +7,7 @@ const BANDS = [
 /** Ham band for a frequency in Hz, or null outside the bands. */
 export const bandOf = hz => BANDS.find(([, lo, hi]) => hz >= lo * 1e6 && hz <= hi * 1e6)?.[0] ?? null;
 
-/** Why Ragchew won't transmit a signal `width` Hz wide, `hz` above the dial; or '' if it may. */
+/** Why HFchat won't transmit a signal `width` Hz wide, `hz` above the dial; or '' if it may. */
 export function txProblem(rig, hz, width) {
   if (rig?.status !== 'connected') return "The radio isn't connected";
   if (!/^(PKT)?USB$/.test(rig.mode ?? '')) return `The radio is in ${rig.mode}. Change it to DATA-U or USB to send`;

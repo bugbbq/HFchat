@@ -110,7 +110,7 @@ export class Rig extends EventEmitter {
   async #move(vfo) {
     const job = this.#job, ok = /^RPRT 0\s*$/m;
     const keyed = await this.#ask(ASK.keyed + vfo, /^PTT:\s*(\d+)[^\n]*\n(?:[^\n]*\n)*?RPRT 0\s*$/m);
-    let problem = keyed.match && keyed.match[1] !== '0' ? 'The radio is transmitting, so Ragchew left it alone' : '';
+    let problem = keyed.match && keyed.match[1] !== '0' ? 'The radio is transmitting, so HFchat left it alone' : '';
     if (!problem && !(await this.#ask(`+F${vfo} ${job.freq}`, ok)).match) problem = "The radio didn't accept that frequency";
     // -1 leaves the filter width as the operator set it.
     if (!problem && !(await this.#ask(`+M${vfo} ${job.mode} -1`, ok)).match) problem = `The frequency changed, but the radio didn't accept the mode ${job.mode}`;

@@ -6,5 +6,5 @@ import { createStore } from './store.js';
 export const dialogs = createStore({ open: 0 });
 export function Dialog(props) {
   useEffect(() => { if (!props.opened) return; dialogs.set({ open: dialogs.get().open + 1 }); return () => dialogs.set({ open: dialogs.get().open - 1 }); }, [props.opened]);
-  return <Modal {...props} />;
+  return <Modal closeButtonProps={{ 'aria-label': 'Close' }} {...props} />;
 }

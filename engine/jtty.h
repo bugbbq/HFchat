@@ -1,4 +1,4 @@
-// JTTY receiver: WSJT-X 3.2's keyboard-to-keyboard mode. Written for Ragchew from the published protocol
+// JTTY receiver: WSJT-X 3.2's keyboard-to-keyboard mode. Written for HFchat from the published protocol
 // description (4-GFSK, 31.25 baud, 1.888 s frames of 13 sync and 46 data symbols, CRC-12, tail-biting K=10 code).
 // It listens to the whole passband at once and reports messages by frequency.
 // Included by modem.h.

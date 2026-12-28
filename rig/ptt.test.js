@@ -38,7 +38,7 @@ test('a message can grow, but not past the longest allowed at the start', async 
   const q = make(t, r); await q.key(.4); q.extend(60); const t1 = Date.now(); await until(() => !q.held); assert.ok(Date.now() - t1 < 1000); q.extend(5); assert.equal(q.held, false); assert.equal(r.on, false);
 });
 test('releases when the time is up', async t => { const r = await radio(t), p = make(t, r); await p.key(.3); await until(() => !p.held); assert.equal(r.on, false); assert.match(p.said[1].why, /time limit/); });
-test('releases when Ragchew freezes', async t => { const r = await radio(t), p = make(t, r); await p.key(60); p.beating = false; await until(() => !p.held); assert.equal(r.on, false); assert.match(p.said[1].why, /responding/); });
+test('releases when HFchat freezes', async t => { const r = await radio(t), p = make(t, r); await p.key(60); p.beating = false; await until(() => !p.held); assert.equal(r.on, false); assert.match(p.said[1].why, /responding/); });
 test('releases after losing the connection, once it is back', async t => {
   const r = await radio(t), p = make(t, r); await p.key(60); r.cut(); await until(() => p.said.some(m => m.stuck)); assert.match(p.said[1].why, /lost/); assert.ok(r.on && p.held); r.down = false; await until(() => !p.held); assert.equal(r.on, false);
 });
@@ -52,7 +52,7 @@ test('leaves a radio alone that another app has on transmit', async t => { const
 test('notices the radio going back to receive by itself', async t => { const r = await radio(t), p = make(t, r); await p.key(60); r.on = false; await until(() => !p.held); assert.match(p.said[1].why, /by itself/); });
 test('no radio, nothing sent', async t => { const r = await radio(t), p = make(t, r); r.cut(); await assert.rejects(p.key(5), /didn't answer/); assert.equal(p.held, false); });
 
-test('the separate program: releases when Ragchew is killed outright', async t => {
+test('the separate program: releases when HFchat is killed outright', async t => {
   const r = await radio(t), code = `import { Transmitter } from ${JSON.stringify(new URL('../app/transmit.js', import.meta.url).href)}; const x = new Transmitter(() => {}); await x.key({ host: '127.0.0.1', port: ${r.port} }, 60); setInterval(() => x.beat(), 200); console.log('keyed');`;
   const app = spawn(process.execPath, ['--input-type=module', '-e', code]); await once(app.stdout, 'data'); await sleep(300); assert.ok(r.on);
   app.kill('SIGKILL'); await until(() => !r.on, 2500); await sleep(600);

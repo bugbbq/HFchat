@@ -1,6 +1,7 @@
 import { Alert, Anchor, Badge, Button, Group, Progress, Select, Text } from '@mantine/core';
-import { IconAlertTriangle } from '@tabler/icons-react';
+import { IconAlertTriangle, IconTarget } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
+import { BandMenu } from './App.jsx';
 import { chat } from './messages.js';
 import { MODES, callingHz, mhz } from './modes.js';
 import { fail } from './notes.jsx';
@@ -24,24 +25,27 @@ export function Receiver({ openSettings }) {
   const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
   const { note, warn, checking, rig, level } = useStore(rx, s => s), active = useStore(chat, s => s.active);
   const dark = useLook() === 'dark'; useEffect(() => paint(canvas.current, dark), [dark]);
-  const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null;
+  const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null, on = rig.status === 'connected', away = meet && Math.abs(rig.freq - meet) > 500;
   const keys = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d && e.target === e.currentTarget) { e.preventDefault(); select(mode, hz + d); } };
   return (
     <section className="rx" aria-label="Receiver">
       <Group px="md" py="xs" gap="md">
-        <Group gap="xs"><Text size="sm" fw={500} component="label" htmlFor="mode">Mode</Text>
-          <Select id="mode" size="xs" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => select(m, hz)} /></Group>
+        <Group gap="sm" className="rig" role="status" wrap="nowrap">{on && <BandMenu />}
+          <div><Text fw={600} size={on ? 'lg' : 'sm'} lh={1.3} className="num">{on ? `${(rig.freq / 1e6).toFixed(6)} MHz` : 'No radio connection'}</Text>
+            <Text size="xs" c="dimmed" lh={1.3}>{!on ? rig.message : [rig.band ? '' : 'Outside the ham bands', rig.mode, /LSB/.test(rig.mode ?? '') ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ')}</Text></div></Group>
+        <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} component="label" htmlFor="mode">Mode</Text>
+          <Select id="mode" size="sm" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => select(m, hz)} />
+          {meet && (away ? <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {mode} spot, {mhz(meet)}</Button> : <Text size="sm" c="dimmed">On the {mode} spot</Text>)}</Group>
         <Badge variant="light" tt="none" color={active || checking ? 'blue' : 'gray'}>{checking ? 'Checking the mode' : active ? 'Receiving' : 'No signal here'}</Badge>
-        {meet && Math.abs(rig.freq - meet) > 500 && <Button size="xs" variant="subtle" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))}>Go to {mode} spot, {mhz(meet)}</Button>}
         <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : note}</Text>
-        <Progress value={level * 100} w={96} size="sm" aria-label="Sound level" />
+        <Progress value={level * 100} w={96} size="sm" aria-label="Sound from the radio" />
       </Group>
-      {warn && <Alert color="red" icon={<IconAlertTriangle size={18} />} py="xs" radius={0}><Group justify="space-between"><Text size="sm">{note}</Text><Anchor component="button" size="sm" onClick={openSettings}>Sound settings</Anchor></Group></Alert>}
-      <div className="fall" role="slider" tabIndex={0} aria-label="Signal to decode, in hertz" aria-valuemin={100} aria-valuemax={2900} aria-valuenow={hz} onKeyDown={keys}
+      {warn && <Alert color="red" icon={<IconAlertTriangle size={18} />} py="xs" radius={0}><Group justify="space-between"><Text size="sm">{note}</Text><Anchor component="button" size="sm" c="inherit" td="underline" onClick={openSettings}>Sound settings</Anchor></Group></Alert>}
+      <div className="water"><div className="fall" role="slider" tabIndex={0} aria-label="Signal to decode, in hertz" aria-valuemin={100} aria-valuemax={2900} aria-valuenow={hz} onKeyDown={keys}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); pickAt((e.clientX - r.left) / r.width * SPAN); }}>
         <canvas ref={canvas} width={1024} height={160} />
         {[500, 1000, 1500, 2000, 2500].map(f => <span key={f} className="hz" style={{ left: pct(f) }}>{f}</span>)}
-        <div className="cursor" style={{ left: pct(hz - width / 2), width: pct(width) }} /><Labels />
-      </div>
+        <div className="cursor" style={{ left: pct(hz - width / 2), width: pct(width) }} />
+      </div><Labels /></div>
     </section>);
 }

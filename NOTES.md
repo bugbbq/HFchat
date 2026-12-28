@@ -1,4 +1,4 @@
-# Ragchew (working title)
+# HFchat (working title; called Ragchew up to 0.7)
 
 Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. Windows, macOS, Linux.
 
@@ -43,13 +43,13 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - `ui/`: the window (React and Mantine, built by Vite into `app/ui`). Only the picked signal is saved; labels and Heard are live only.
 - A session is a run of messages on one band and mode with no gap over 30 minutes (`ui/src/sessions.js`). One session is one contact.
 - `app/upload.js`: QRZ and World Radio League. Written from other open programs that use them, and tested against stand-ins only: neither
-  has had a real contact from Ragchew yet. Keys are encrypted by Electron's safeStorage.
+  has had a real contact from HFchat yet. Keys are encrypted by Electron's safeStorage.
 - World Radio League takes a `logbookId` with each contact. `ui/src/WrlLogbook.jsx` lists the key's logbooks (`GET /v1/logbooks`, paged,
   locked ones left out). The default is in Settings; it can be changed for one contact. Nothing is sent until one is chosen.
 - Calling frequencies are in `ui/src/modes.js`. JTTY's are WSJT-X's preliminary ones. 40m PSK31 is 7.070, as used in the Americas.
 
 - Transmit (0.5.0). `rig/ptt.js` runs as a separate program with its own `rigctld` connection and always releases the radio: on Stop,
-  at the message's length plus 4 s, 3 s after Ragchew stops responding, when Ragchew is gone, or when the connection drops (it
+  at the message's length plus 4 s, 3 s after HFchat stops responding, when HFchat is gone, or when the connection drops (it
   reconnects to do so and keeps trying). `app/transmit.js` starts it, and starts another to release the radio if it dies.
   `ui/src/transmit.js` makes the whole message into sound before keying. `engine/wasm-tx.cpp` is a separate module from the receiver.
   Off until turned on in Settings.
@@ -66,6 +66,17 @@ Every transmission has a stop control and a time limit. Test receive first, then
     text during a contact, with them. `mend()` in `messages.js` brings the last half hour along if the full callsign comes later.
   - Typing while sending: `tx_change` in `engine/wasm-tx.cpp` remakes the sound from a point not yet played and refuses if anything
     already sent would differ; `ui/public/player.js` swaps it in. `rig/ptt.js` lets the time grow, never past the limit given at the start.
+
+- 0.8.0, from the operator's list after 0.7.0:
+  - Only the operator starts chats: table `chats` in `app/store.js` (chats from before 0.8 are kept once). Heard messages are still saved
+    under their callsign, so they appear if a chat is started later. `ui/src/respond.js` has Respond, Listen in and Open chat.
+  - Respond sends "THEIRS THEIRS de MINE MINE", but if the station is still sending, the call waits in the message box.
+  - `activity()` in `ui/src/calls.js` decides whether a signal is calling CQ, calling the operator, or in conversation.
+  - `ui/src/theme.js` moves Mantine's shades where text missed WCAG AA (4.5 to 1). All screens pass axe-core in both colour schemes.
+  - Macros: `ui/src/macros.js`. Names as in fldigi (RST is the report given, MYRST the one received). No commands such as <MODEM:>.
+  - Logging: Cloudlog's API was read from its source; Log4OM and "ADIF over UDP" are the same ADIF record in one UDP packet. Tested against
+    stand-ins, not the real programs.
+  - The data folder moved from `ragchew` to `hfchat` (`app/main.js`). The page's inner address is still app://ragchew, or settings would be lost.
 
 ## Next
 1. First JTTY contact on the air.

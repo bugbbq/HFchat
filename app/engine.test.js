@@ -17,7 +17,7 @@ function decode(mode, file) {
   }
   return text.trim();
 }
-test('PSK31', () => assert.equal(decode('PSK31', 'psk31.wav'), 'CQ CQ CQ de N0CALL N0CALL. This is a practice recording for Ragchew. If you can read this, PSK31 is working. de N0CALL k'));
+test('PSK31', () => assert.equal(decode('PSK31', 'psk31.wav'), 'CQ CQ CQ de N0CALL N0CALL. This is a practice recording for HFchat. If you can read this, PSK31 is working. de N0CALL k'));
 test('Olivia', () => assert.equal(decode('Olivia-8/250', 'olivia-8-250.wav'), 'CQ CQ de N0CALL. Practice recording: Olivia 8/250 is working. N0CALL k'));
 test('Contestia', () => assert.equal(decode('Contestia-8/250', 'contestia-8-250.wav'), 'CQ CQ DE N0CALL. PRACTICE RECORDING: CONTESTIA 8/250 IS WORKING. N0CALL K'));
 test('JTTY', () => assert.equal(decode('JTTY', 'jtty.wav'), 'CQ CQ DE N0CALL. PRACTICE RECORDING: JTTY IS WORKING. N0CALL K'));

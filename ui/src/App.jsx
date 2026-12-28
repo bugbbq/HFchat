@@ -1,17 +1,20 @@
-import { ActionIcon, Badge, Button, Divider, Group, Menu, Text, Title } from '@mantine/core';
-import { IconChevronDown, IconMessages, IconMoon, IconNotebook, IconSettings, IconSun, IconUser } from '@tabler/icons-react';
+import { Badge, Button, Group, Menu, Text, Title } from '@mantine/core';
+import { IconChevronDown, IconMessages, IconUser } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { ChatDialogs } from './ChatMenu.jsx';
 import { OnAir } from './Composer.jsx';
+import { Dialog } from './Dialog.jsx';
 import { Logbook } from './Logbook.jsx';
+import { MenuBar } from './MenuBar.jsx';
 import { Receiver } from './Receiver.jsx';
 import { Settings } from './Settings.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import { Thread } from './Thread.jsx';
+import { MacroEditor } from './Tools.jsx';
 import { BANDS, callingHz, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { goTo, rx } from './receiver.js';
-import { settings, useLook, useStore } from './store.js';
+import { ask, settings, useStore } from './store.js';
 
 const COLORS = { '160m': 'red', '80m': 'orange', '60m': 'orange', '40m': 'yellow', '30m': 'lime', '20m': 'green', '17m': 'teal', '15m': 'cyan', '12m': 'blue', '10m': 'indigo', '6m': 'violet', '2m': 'grape', '70cm': 'pink' };
 export const Band = ({ band, ...rest }) => (band ? <Badge variant="light" color={COLORS[band] ?? 'gray'} tt="none" {...rest}>{band}</Badge> : null);
@@ -19,41 +22,35 @@ export const Band = ({ band, ...rest }) => (band ? <Badge variant="light" color=
 function Clock({ label, utc }) {
   const [now, tick] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => tick(new Date()), 1000); return () => clearInterval(t); }, []);
-  return <div><Text size="xs" c="dimmed" lh={1.3}>{label}</Text><Text size="sm" fw={500} lh={1.3} className="num">{utc ? now.toISOString().slice(11, 19) : now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text></div>;
+  return <div className="clock"><Text size="xs" c="dimmed" lh={1.3}>{label}</Text><Text size="xs" fw={500} lh={1.3} className="num">{utc ? now.toISOString().slice(11, 19) : now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text></div>;
 }
-function LookButton() {
-  const dark = useLook() === 'dark', label = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  return <ActionIcon variant="default" size="input-sm" aria-label={label} title={label} onClick={() => settings.set({ look: dark ? 'light' : 'dark' })}>{dark ? <IconSun size={18} stroke={1.5} /> : <IconMoon size={18} stroke={1.5} />}</ActionIcon>;
-}
-function BandMenu() {
+export function BandMenu() {
   const rig = useStore(rx, s => s.rig), tuning = useStore(rx, s => s.tuning), mode = useStore(settings, s => s.mode), on = rig.status === 'connected';
   return (
     <Menu position="bottom-start" width={250} shadow="md">
-      <Menu.Target><Button variant="default" disabled={!on} loading={tuning} rightSection={<IconChevronDown size={16} stroke={1.5} />} aria-label="Change band">{rig.band ?? 'Band'}</Button></Menu.Target>
+      <Menu.Target><Button variant="default" disabled={!on} loading={tuning} rightSection={<IconChevronDown size={16} stroke={1.5} />} aria-label={`${rig.band ?? 'Band'}, change band`}>{rig.band ?? 'Band'}</Button></Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>Go to the usual {mode} spot</Menu.Label>
         {BANDS.map(b => { const f = callingHz(mode, b); return <Menu.Item key={b} disabled={!f} onClick={() => goTo(mode, b).catch(fail("The radio didn't move"))} leftSection={<Band band={b} w={56} />} rightSection={<Text size="sm" className="num">{f ? mhz(f) : 'none'}</Text>} />; })}
       </Menu.Dropdown>
     </Menu>);
 }
+function About({ opened, close }) {
+  const [v, set] = useState(''); useEffect(() => { ask('version').then(set); }, []);
+  return <Dialog opened={opened} onClose={close} title="About HFchat" centered><Text size="sm">Version {v}</Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It builds on fldigi's modem code, which is free software under the GNU GPL, version 3.</Text>
+    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
+}
 export function App() {
-  const [panel, show] = useState(null), call = useStore(settings, s => s.call), rig = useStore(rx, s => s.rig), on = rig.status === 'connected';
+  const [panel, show] = useState(null), call = useStore(settings, s => s.call), close = () => show(null), tab = ['log', 'about'].includes(panel) ? null : panel;
   return (
     <div className="app">
-      <header className="top">
-        <Group gap="xs" wrap="nowrap"><IconMessages size={28} stroke={1.5} color="var(--mantine-primary-color-filled)" /><Title order={1} size="h3">Ragchew</Title></Group><Divider orientation="vertical" />
-        <Group gap="sm" className="rig" role="status" wrap="nowrap">
-          {on && <BandMenu />}
-          <div><Text fw={600} size={on ? 'lg' : 'sm'} lh={1.3} className="num">{on ? `${(rig.freq / 1e6).toFixed(6)} MHz` : 'No radio connection'}</Text>
-            <Text size="xs" c="dimmed" lh={1.3}>{!on ? rig.message : [rig.band ? '' : 'Outside the ham bands', rig.mode, /LSB/.test(rig.mode ?? '') ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ')}</Text></div>
-        </Group>
-        <Clock label="UTC" utc /><Clock label="Local" />
-        <Group gap="xs" wrap="nowrap"><Button variant={call ? 'light' : 'filled'} leftSection={<IconUser size={16} stroke={1.5} />} onClick={() => show('station')}>{call || 'Set your callsign'}</Button>
-          <Button variant="default" leftSection={<IconNotebook size={16} stroke={1.5} />} onClick={() => show('log')}>Log</Button>
-          <Button variant="default" leftSection={<IconSettings size={16} stroke={1.5} />} onClick={() => show('radio')}>Settings</Button><LookButton /></Group>
-      </header>
+      <div className="top" role="region" aria-label="HFchat">
+        <Group gap="xs" wrap="nowrap"><IconMessages size={24} stroke={1.5} color="var(--mantine-color-anchor)" aria-hidden /><Title order={1} size="h4">HFchat</Title></Group><MenuBar show={show} />
+        <Group gap="md" wrap="nowrap" ml="auto"><Clock label="UTC" utc /><Clock label="Local" />
+          <Button size="xs" variant={call ? 'default' : 'filled'} leftSection={<IconUser size={16} stroke={1.5} />} onClick={() => show('station')}>{call || 'Set your callsign'}</Button></Group>
+      </div>
       <Receiver openSettings={() => show('radio')} />
       <main><Sidebar /><Thread openSettings={show} /></main>
-      <OnAir /><ChatDialogs /><Settings tab={panel === 'log' ? null : panel} close={() => show(null)} /><Logbook opened={panel === 'log'} close={() => show(null)} openSettings={() => show('logging')} />
+      <OnAir /><ChatDialogs /><MacroEditor /><Settings tab={tab} close={close} /><Logbook opened={panel === 'log'} close={close} openSettings={() => show('logging')} /><About opened={panel === 'about'} close={close} />
     </div>);
 }

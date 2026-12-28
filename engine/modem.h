@@ -1,4 +1,4 @@
-// Ragchew modem engine: audio in, text out, and back. No GUI, sound card or radio code.
+// HFchat modem engine: audio in, text out, and back. No GUI, sound card or radio code.
 // GPL-3.0, because it builds on fldigi's modem sources.
 // Define RX_ONLY to leave out everything that makes a signal.
 #pragma once

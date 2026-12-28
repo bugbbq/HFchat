@@ -1,6 +1,6 @@
 // Puts the radio on transmit and, above all, takes it off again. It runs as a separate small program with its own
-// connection to rigctld, so the radio is released even if Ragchew freezes or crashes. It lets go when any of these happens:
-//   Ragchew says stop; the time given for the message is up; Ragchew's "still here" signal stops; Ragchew is gone;
+// connection to rigctld, so the radio is released even if HFchat freezes or crashes. It lets go when any of these happens:
+//   HFchat says stop; the time given for the message is up; HFchat's "still here" signal stops; HFchat is gone;
 //   the connection to rigctld fails (it reconnects just to release the radio, and keeps trying until that works).
 import net from 'node:net';
 
@@ -56,7 +56,7 @@ export class Ptt {
   extend(seconds) { if (this.#held && !this.#stop && seconds > 0) { this.#until = Math.max(this.#until, Math.min(this.#last, this.#from + seconds * 1000)); this.#arm(); } }
   /** Starts transmitting, for at most `seconds`, or up to `longest` if extended. Rejects, with the radio left on receive, if anything is wrong. */
   async key(seconds, longest = seconds) {
-    if (this.#busy || this.#held) throw new Error('Ragchew is already sending');
+    if (this.#busy || this.#held) throw new Error('HFchat is already sending');
     if (!(seconds > 0)) throw new Error('No time was given');
     this.#busy = true; this.#stop = '';
     try {
@@ -66,7 +66,7 @@ export class Ptt {
       // From here on the radio may be transmitting, whatever the reply says.
       this.#held = true; this.beat();
       this.#from = Date.now(); this.#last = this.#from + Math.min(Math.max(seconds, longest || 0), LONGEST) * 1000; this.#until = Math.min(this.#last, this.#from + seconds * 1000); this.#arm();
-      this.#timers = [setInterval(() => { if (Date.now() - this.#beat > this.beatMs) this.release('Ragchew stopped responding'); }, Math.min(250, this.beatMs / 4))];
+      this.#timers = [setInterval(() => { if (Date.now() - this.#beat > this.beatMs) this.release('HFchat stopped responding'); }, Math.min(250, this.beatMs / 4))];
       const r = await line.ask(`+T${this.#vfo} 1`, OK).catch(() => ({}));
       if (this.#stop) { await this.#releasing; throw new Error(this.#stop); }
       if (!r.match) {
@@ -107,8 +107,8 @@ export class Ptt {
   }
 }
 
-// As the separate program: Ragchew sends messages, and losing Ragchew means release.
-if (process.env.RAGCHEW_PTT && process.send) {
+// As the separate program: HFchat sends messages, and losing HFchat means release.
+if (process.env.HFCHAT_PTT && process.send) {
   let ptt = null;
   const tell = m => { if (process.connected) process.send(m, () => {}); };
   process.on('message', async m => {
@@ -116,13 +116,13 @@ if (process.env.RAGCHEW_PTT && process.send) {
     if (m.extend) ptt?.extend(m.extend);
     if (m.stop) ptt?.release(m.stop);
     if (m.key) {
-      if (ptt?.held) return tell({ id: m.id, error: 'Ragchew is already sending' });
+      if (ptt?.held) return tell({ id: m.id, error: 'HFchat is already sending' });
       ptt = new Ptt({ host: m.host, port: m.port, report: tell });
       try { await ptt.key(m.key, m.longest); tell({ id: m.id }); } catch (e) { tell({ id: m.id, error: e.message }); }
     }
     // Used when an earlier copy of this program died while transmitting.
     if (m.rescue) { ptt = new Ptt({ host: m.host, port: m.port, report: tell }); ptt.rescue(); }
   });
-  process.on('disconnect', async () => { setTimeout(() => process.exit(1), LONGEST * 1000); await ptt?.release('Ragchew closed'); process.exit(0); });
-  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, async () => { await ptt?.release('Ragchew closed'); process.exit(0); });
+  process.on('disconnect', async () => { setTimeout(() => process.exit(1), LONGEST * 1000); await ptt?.release('HFchat closed'); process.exit(0); });
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, async () => { await ptt?.release('HFchat closed'); process.exit(0); });
 }

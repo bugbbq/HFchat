@@ -1,6 +1,7 @@
 // Chat history: one file on this computer. A chat is every message with the same callsign, on any band or mode.
 import { DatabaseSync } from 'node:sqlite';
 
+const SENT = ['qrz', 'wrl', 'cloudlog', 'log4om', 'udp'];
 const text = (v, max) => (v === null || v === undefined ? null : String(v).slice(0, max));
 const number = v => (Number.isFinite(v) ? v : null);
 
@@ -12,13 +13,20 @@ export class Store {
         text TEXT NOT NULL, guess TEXT, unread INTEGER NOT NULL DEFAULT 0, freq INTEGER, band TEXT, mode TEXT, hz REAL) STRICT;
       CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, call TEXT NOT NULL, t_on INTEGER NOT NULL, t_off INTEGER NOT NULL, freq INTEGER, band TEXT, mode TEXT NOT NULL,
         rst_sent TEXT, rst_rcvd TEXT, name TEXT, qth TEXT, grid TEXT, notes TEXT, my_call TEXT NOT NULL, my_grid TEXT, qrz TEXT, wrl TEXT) STRICT;
+      CREATE TABLE IF NOT EXISTS chats (call TEXT PRIMARY KEY, t INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS by_call ON messages (call, t); CREATE INDEX IF NOT EXISTS by_time ON messages (t);`);
+    // Up to 0.7 every station heard had a chat. Those stay; from now on only the operator adds one.
+    if (this.db.prepare('PRAGMA user_version').get().user_version < 1) this.db.exec('INSERT OR IGNORE INTO chats SELECT call, max(t) FROM messages WHERE call IS NOT NULL GROUP BY call; PRAGMA user_version = 1');
+    const has = new Set(this.db.prepare('PRAGMA table_info(contacts)').all().map(c => c.name));
+    for (const s of SENT) if (!has.has(s)) this.db.exec(`ALTER TABLE contacts ADD COLUMN ${s} TEXT`);
     const q = sql => this.db.prepare(sql);
     this.q = {
       save: q(`INSERT INTO messages (id, t, call, me, text, guess, unread, freq, band, mode, hz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET call = excluded.call, me = excluded.me, text = excluded.text, guess = excluded.guess, unread = excluded.unread`),
       // SQLite takes the other columns from the row that holds max(t).
-      chats: q('SELECT call, max(t) AS t, text, me, count(*) AS count, sum(unread) AS unread FROM messages WHERE call IS NOT NULL GROUP BY call ORDER BY t DESC'),
+      chats: q(`SELECT c.call, max(m.t) AS t, m.text, m.me, count(m.id) AS count, coalesce(sum(m.unread), 0) AS unread FROM chats c LEFT JOIN messages m ON m.call = c.call
+        GROUP BY c.call ORDER BY max(coalesce(max(m.t), 0), c.t) DESC`),
+      keep: q('INSERT INTO chats (call, t) VALUES (?, ?) ON CONFLICT (call) DO UPDATE SET t = excluded.t'), drop: q('DELETE FROM chats WHERE call = ?'),
       thread: q('SELECT * FROM (SELECT * FROM messages WHERE call = ? ORDER BY t DESC LIMIT 1000) ORDER BY t'),
       heard: q('SELECT * FROM (SELECT * FROM messages ORDER BY t DESC LIMIT 200) ORDER BY t'),
       bands: q('SELECT DISTINCT band FROM messages WHERE call = ? AND band IS NOT NULL'),
@@ -28,30 +36,32 @@ export class Store {
       seen: q('UPDATE messages SET unread = 0 WHERE call = ? AND unread'),
       remove: q('DELETE FROM messages WHERE id = ?'),
       removeChat: q('DELETE FROM messages WHERE call = ?'),
-      removeUnsorted: q('DELETE FROM messages WHERE call IS NULL'),
+      removeUnsorted: q('DELETE FROM messages WHERE call IS NULL OR call NOT IN (SELECT call FROM chats)'),
       log: q(`INSERT INTO contacts (call, t_on, t_off, freq, band, mode, rst_sent, rst_rcvd, name, qth, grid, notes, my_call, my_grid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       contacts: q('SELECT * FROM contacts ORDER BY t_on DESC'),
       contact: q('SELECT * FROM contacts WHERE id = ?'),
       removeContact: q('DELETE FROM contacts WHERE id = ?'),
-      qrz: q('UPDATE contacts SET qrz = ? WHERE id = ?'), wrl: q('UPDATE contacts SET wrl = ? WHERE id = ?'),
     };
   }
   save(m) {
     this.q.save.run(text(m.id, 64), Math.round(m.t), text(m.call, 16), m.me ? 1 : 0, text(m.text, 100000), text(m.guess, 16), m.unread ? 1 : 0,
       number(m.freq) === null ? null : Math.round(m.freq), text(m.band, 16), text(m.mode, 32), number(m.hz));
   }
+  /** Puts a station on the chat list, or takes it off without touching its messages. */
+  keep(call, t = Date.now()) { if (!text(call, 16)?.trim()) throw new Error('A callsign is missing'); this.q.keep.run(text(call, 16), t); }
+  drop(call) { this.q.drop.run(text(call, 16)); }
   chats() { return this.q.chats.all(); }
   thread(call) { return this.q.thread.all(text(call, 16)); }
   heard() { return this.q.heard.all(); }
   bands(call) { return this.q.bands.all(text(call, 16)).map(r => r.band); }
   find(words) { return this.q.find.all(`%${String(words).slice(0, 200).replace(/[!%_]/g, '!$&')}%`).map(r => r.call); }
-  move(id, call) { this.q.move.run(text(call, 16), text(id, 64)); }
-  moveChat(from, to) { if (!text(from, 16)?.trim() || !text(to, 16)?.trim()) throw new Error('A callsign is missing'); this.q.moveChat.run(text(to, 16), text(from, 16)); }
+  move(id, call) { this.keep(call); this.q.move.run(text(call, 16), text(id, 64)); }
+  moveChat(from, to) { if (!text(from, 16)?.trim() || !text(to, 16)?.trim()) throw new Error('A callsign is missing'); this.keep(to); this.q.moveChat.run(text(to, 16), text(from, 16)); this.drop(from); }
   seen(call) { this.q.seen.run(text(call, 16)); }
   remove(id) { this.q.remove.run(text(id, 64)); }
-  removeChat(call) { this.q.removeChat.run(text(call, 16)); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
+  removeChat(call) { this.drop(call); this.q.removeChat.run(text(call, 16)); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
   removeUnsorted() { this.q.removeUnsorted.run(); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
-  /** Saves a contact and returns it. qrz and wrl are null until sent, then 'sent' or the reason it failed. */
+  /** Saves a contact and returns it. The columns in SENT are null until sent there, then 'sent' or the reason it failed. */
   log(c) {
     for (const k of ['call', 'mode', 'my_call']) if (!text(c[k], 16)?.trim()) throw new Error(`The contact has no ${k === 'my_call' ? 'callsign for you' : k === 'call' ? 'callsign' : 'mode'}`);
     if (!Number.isFinite(c.t_on) || !Number.isFinite(c.t_off) || c.t_off < c.t_on) throw new Error('The contact ends before it starts');
@@ -63,6 +73,6 @@ export class Store {
   contacts() { return this.q.contacts.all(); }
   contact(id) { return this.q.contact.get(Number(id)); }
   removeContact(id) { this.q.removeContact.run(Number(id)); }
-  uploaded(id, service, result) { this.q[service === 'qrz' ? 'qrz' : 'wrl'].run(text(result, 300), Number(id)); }
+  uploaded(id, service, result) { if (SENT.includes(service)) this.db.prepare(`UPDATE contacts SET ${service} = ? WHERE id = ?`).run(text(result, 300), Number(id)); }
   close() { this.db.close(); }
 }

@@ -1,5 +1,5 @@
 // The sound input, the two decoders, the waterfall's picture and the radio.
-import { lastSender, piece } from './calls.js';
+import { activity, piece } from './calls.js';
 import * as messages from './messages.js';
 import { MODES, callingHz, engineName, modeName } from './modes.js';
 import { ask, createStore, settings } from './store.js';
@@ -14,7 +14,7 @@ const note = (text, warn = false) => { const s = rx.get(); if (s.note !== text |
 const decoder = new Worker('./decoder.js', { type: 'module' }), scanner = new Worker('./scanner.js', { type: 'module' });
 let session = 0, run = 0, asked = 0, zeroSince = 0, loudUntil = 0, listening = '', signals = new Map(); const answers = new Map();
 const ready = [decoder, scanner].map(w => new Promise(done => w.addEventListener('message', e => { if (e.data.ready) done(); })));
-for (const w of [decoder, scanner]) w.onerror = () => note("The decoder couldn't start. Please close Ragchew and open it again.", true);
+for (const w of [decoder, scanner]) w.onerror = () => note("The decoder couldn't start. Please close HFchat and open it again.", true);
 decoder.addEventListener('message', ({ data }) => {
   if (data.problem) note(data.problem, true);
   if ('text' in data && data.id === session) messages.received(data.text, data.active);
@@ -34,12 +34,15 @@ scanner.addEventListener('message', ({ data }) => {
   for (const s of data.signals) {
     if (s.mode === 'Gone') { signals.delete(s.id); continue; }                  // a wrong guess, withdrawn
     const old = signals.get(s.id), was = old?.call ?? null, text = ((old?.text ?? '') + (old && !old.on && s.on ? ' ' : '') + s.fresh).replace(/\s+/g, ' ').slice(-400);
-    signals.set(s.id, { id: s.id, mode: modeName(s.mode), hz: s.hz, on: s.on, text, call: (c => (!c || piece(c, was) ? was : c))(lastSender(text)), last: s.on || s.fresh ? Date.now() : old?.last ?? Date.now() });
+    // Once a station is known, text without a signature doesn't change what the signal is doing.
+    const a = activity(text, settings.get().call || null), said = a.call ? a : { kind: old?.kind ?? 'unknown', call: was, other: old?.other ?? null };
+    signals.set(s.id, { id: s.id, mode: modeName(s.mode), hz: s.hz, on: s.on, text, ...said, call: piece(said.call, was) ? was : said.call, last: s.on || s.fresh ? Date.now() : old?.last ?? Date.now() });
   }
   publish();
 });
+const KEEP = { you: 600, cq: 180 };                            // seconds a signal stays listed after it stops
 const publish = () => {
-  for (const [id, s] of signals) if (Date.now() - s.last > 90000) signals.delete(id);
+  for (const [id, s] of signals) if (Date.now() - s.last > (KEEP[s.kind] ?? 90) * 1000) signals.delete(id);
   rx.set({ signals: [...signals.values()].sort((a, b) => a.hz - b.hz) });
 };
 setInterval(publish, 5000);
@@ -51,8 +54,8 @@ function tune() {
 }
 const clamp = hz => Math.round(Math.max(100, Math.min(2900, hz)));
 export function select(mode, hz) { settings.set({ mode, hz: clamp(hz) }); tune(); }
-/** Tunes to a labelled signal and shows the chat with whoever is there. */
-export function pick(s) { select(s.mode, s.hz); messages.open(s.call && s.call !== settings.get().call && !rx.get().source.startsWith('practice:') ? s.call : messages.HEARD); }
+/** Tunes to a labelled signal: opens the chat if there is one with that station, or listens in. */
+export function pick(s) { select(s.mode, s.hz); messages.open(!rx.get().source.startsWith('practice:') && messages.chat.get().chats.some(c => c.call === s.call) ? s.call : messages.HEARD); }
 /** Tunes to a spot on the waterfall, in whichever mode is being used there. */
 export async function pickAt(hz) {
   const s = signals.size && [...signals.values()].filter(s => Math.abs(s.hz - hz) < Math.max(20, MODES[s.mode].width / 2)).sort((a, b) => Math.abs(a.hz - hz) - Math.abs(b.hz - hz))[0];
@@ -65,7 +68,7 @@ export async function pickAt(hz) {
   if (got.mode && (modeName(got.mode) !== mode || Math.abs(got.hz - settings.get().hz) > 6)) select(modeName(got.mode), got.hz);
 }
 
-/** While sending, stop reading: the radio's monitor would play Ragchew's own signal back to it. */
+/** While sending, stop reading: the radio's monitor would play HFchat's own signal back to it. */
 export function deafen(on) {
   if (on) messages.finish();
   decoder.postMessage({ deaf: on, forget: true }); scanner.postMessage({ deaf: on });
@@ -96,7 +99,7 @@ export async function listen(id = rx.get().source) {
   if (!PRACTICE[id]) { const d = rx.get().inputs.find(d => d.id === id); settings.set({ source: id, label: d?.label ?? '' }); }
   halt(); messages.finish(); messages.forget(); zeroSince = performance.now(); loudUntil = 0;
   decoder.postMessage({ forget: true }); rescan();
-  if (!id) return note("Choose your radio's sound input in Settings", true);
+  if (!id) return note("Choose your radio's sound input in Setup", true);
   note('Starting');
   try {
     await graph();
@@ -112,7 +115,7 @@ export async function listen(id = rx.get().source) {
       const got = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id }, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (turn !== starting) return got.getTracks().forEach(t => t.stop());
       stream = got;
-      stream.getTracks()[0].onended = () => { halt(); note('The sound input was disconnected. Ragchew will carry on when it returns.', true); };
+      stream.getTracks()[0].onended = () => { halt(); note('The sound input was disconnected. HFchat will carry on when it returns.', true); };
       node = new MediaStreamAudioSourceNode(ctx, { mediaStream: stream });
       listening = 'Listening';
     }
@@ -138,14 +141,14 @@ async function findInputs() {
 
 // ---- Waterfall
 // Mantine's blue, from the page's background up to the strongest signal.
-const DARK = [[0, 31, 31, 31], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 192, 252], [1, 255, 255, 255]], LIGHT = [[0, 255, 255, 255], [.3, 208, 235, 255], [.55, 77, 171, 247], [.8, 25, 113, 194], [1, 12, 55, 100]];
+const DARK = [[0, 20, 20, 20], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 192, 252], [1, 255, 255, 255]], LIGHT = [[0, 241, 243, 245], [.3, 208, 235, 255], [.55, 77, 171, 247], [.8, 25, 113, 194], [1, 12, 55, 100]];
 const ramp = STOPS => Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
 let db = null, floor = null; const power = new Float32Array(1200);
 /** Draws the waterfall on a canvas until the returned function is called. */
 export function paint(cv, dark) {
   const COLORS = ramp(dark ? DARK : LIGHT);
   const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, 1);
-  g.fillStyle = dark ? '#1f1f1f' : '#fff'; g.fillRect(0, 0, W, cv.height);
+  g.fillStyle = dark ? '#141414' : '#f1f3f5'; g.fillRect(0, 0, W, cv.height);
   const timer = setInterval(() => {
     if (!node || !analyser) return;
     db ??= new Float32Array(analyser.frequencyBinCount); analyser.getFloatFrequencyData(db);

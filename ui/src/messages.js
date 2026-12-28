@@ -3,7 +3,7 @@ import { piece, repeats, turns, whose } from './calls.js';
 import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
 
-export const HEARD = '*';
+export const HEARD = '*', ALL = '#';                          // listening in on the tuned signal, and everything heard
 export const chat = createStore({ view: HEARD, chats: [], thread: [], heard: [], contacts: [], practice: [], live: null, active: false, words: '', hits: null, problem: '' });
 let where = () => ({ freq: null, band: null, practice: false });
 export const setWhere = fn => { where = fn; };
@@ -28,13 +28,18 @@ function store(m) {
 }
 export async function refresh() {
   const turn = ++loading, { view, words } = chat.get();
-  const [chats, heard, contacts, thread, hits] = await Promise.all([ask('chats'), ask('heard'), ask('contacts'), view === HEARD ? [] : ask('thread', view).then(r => r.messages), words.trim() ? ask('find', words.trim()) : null]);
+  const [chats, heard, contacts, thread, hits] = await Promise.all([ask('chats'), ask('heard'), ask('contacts'), view === HEARD || view === ALL ? [] : ask('thread', view).then(r => r.messages), words.trim() ? ask('find', words.trim()) : null]);
   if (turn === loading) chat.set({ chats, heard, contacts, thread, hits });
 }
 export function open(view) {
   chat.set({ view, thread: [] });
-  if (view !== HEARD) ask('seen', view).then(refresh); else refresh();
+  if (view !== HEARD && view !== ALL) ask('seen', view).then(refresh); else refresh();
 }
+/** Puts a station on the chat list. Only the operator does this. */
+export async function keep(call) { await ask('keep', call); await refresh(); }
+const kept = call => chat.get().chats.some(c => c.call === call);
+/** The messages on one signal in the last hour, whoever sent them. */
+export const spot = (all, at) => all.filter(m => near(m, at) && (m.practice || m.freq === at.freq) && !!m.practice === !!at.practice && m.t > Date.now() - 3600000);
 export const search = words => { chat.set({ words }); refresh(); };
 
 export async function finish() {
@@ -66,7 +71,8 @@ export async function finish() {
 async function mend(short, call) {
   const recent = (await ask('thread', short)).messages.filter(m => m.t > Date.now() - 1800000);
   if (!recent.length || recent.some(m => !m.me && repeats(m.text, short))) return;
-  for (const m of recent) await ask('move', m.id, call);
+  for (const m of recent) await store({ ...m, call, me: !!m.me, guess: null });
+  if (kept(short)) { await ask('keep', call); if (!(await ask('thread', short)).messages.length) await ask('drop', short); }
   if (chat.get().view === short) chat.set({ view: call, thread: [] });
 }
 
@@ -118,7 +124,7 @@ export async function moveChat(from, to) {
 }
 export async function discard(id) { await ask('remove', id); refresh(); }
 export async function removeChat(call) { if (live?.call === call) { live = null; show(); } await ask('removeChat', call); if (chat.get().view === call) open(HEARD); else refresh(); }
-export async function clearUnsorted() { if (live && !live.call) { live = null; show(); } chat.set({ practice: [] }); await ask('removeUnsorted'); refresh(); }
+export async function clearUnsorted() { if (live && !kept(live.call)) { live = null; show(); } chat.set({ practice: [] }); await ask('removeUnsorted'); refresh(); }
 
-window.addEventListener('focus', () => { const { view } = chat.get(); if (view !== HEARD) ask('seen', view).then(refresh); });
+window.addEventListener('focus', () => { const { view } = chat.get(); if (view !== HEARD && view !== ALL) ask('seen', view).then(refresh); });
 window.addEventListener('beforeunload', () => { if (live) store(live); });

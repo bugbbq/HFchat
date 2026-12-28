@@ -28,8 +28,22 @@ function signed(text, final) {
     .map(m => (m[0].match(/DE\s+\S+$/) ? { at: m.index, to: baseCall(m[1]), from: baseCall(m[2]) } : { at: m.index, to: null, from: baseCall(m[1] ?? m[2]) }))
     .sort((a, b) => a.at - b.at);
 }
-/** The last station to sign in this text, for labelling a signal. */
-export const lastSender = text => signed(text, false).at(-1)?.from ?? null;
+/**
+ * What a signal is doing, from its latest text: { kind, call, other }. kind is 'you' (calling the operator), 'cq', 'talk' (in
+ * contact with `other`, if that is known), 'me' (the operator's own signal) or 'unknown'.
+ */
+export function activity(text, mine = null) {
+  const all = signed(text, false), last = all.at(-1); if (!last) return { kind: 'unknown', call: null, other: null };
+  const call = last.from; if (call === mine) return { kind: 'me', call, other: last.to };
+  if (mine && last.to === mine) return { kind: 'you', call, other: null };
+  // "CQ POTA CQ POTA de W4XAB": CQ just before the signature, with nobody else's call between.
+  const before = text.toUpperCase().slice(Math.max(0, last.at - 40), last.at + 12);
+  if (!last.to && /(?<![A-Z0-9])CQ(?![A-Z0-9])/.test(before)) return { kind: 'cq', call, other: null };
+  const other = last.to ?? all.map(s => s.from).filter(c => c !== call && c !== mine && !alike(c, call)).at(-1) ?? null;
+  return { kind: 'talk', call, other: other && !same(other, call) ? other : null };
+}
+/** Who a message is addressed to, if it says so. */
+export const addressed = text => signed(text, true).map(s => s.to).filter(Boolean).at(-1) ?? null;
 
 /** Does this text sign `call` more than once? Then it was hardly a misreading. */
 const count = (text, call) => (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).filter(t => baseCall(t) === call).length;
