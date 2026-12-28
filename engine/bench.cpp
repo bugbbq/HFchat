@@ -64,7 +64,7 @@ int main(int c, char** v) {
       double snr = cond == "tune" ? 0 : cond == "empty" ? 0 : level, sd = sqrt(pw / pow(10, snr / 10) * 4000 / 2500);
       for (double& x : s) x += sd * gauss();
       audio += s.size() / kRate;
-      auto rx = makeModem(mode, f0); string got = rx->feed(s.data(), s.size()) + rx->flush();
+      auto rx = makeModem(mode, f0); string got = rx->feed(s.data(), s.size()); got += rx->flush();  // two steps: C++ does not fix the order within one
       if (cond == "empty") { junk += got.size(); continue; }
       int e = edits(want, got); cer += double(e) / want.size(); perfect += e == 0; good += e <= int(want.size() / 20);
       if (t == 0) sample = got;

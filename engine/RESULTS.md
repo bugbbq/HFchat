@@ -8,7 +8,21 @@ Simulated radio path, 119-character message. Regenerate with `./run-bench.sh SEE
 - empty: noise only, counting characters printed by mistake
 - usable: at most about 5% of characters wrong
 
-Limits: simulated only. Not yet checked against fldigi itself, a sound card or a radio.
+Limits: simulated only. Not yet checked with a sound card or a radio.
+The numbers below are from macOS. A Linux run on 2026-12-28 agreed within normal run-to-run variation.
+
+## Checked against fldigi 4.2.03, 2026-12-28
+
+Real fldigi on Linux over virtual audio cables, clean signal at 1500 Hz, one 66-character message per mode.
+The whole message was read in both directions, fldigi to Ragchew and Ragchew to fldigi, in PSK31, PSK63,
+Olivia 8/250, 8/500, 16/500 and Contestia 8/250, 8/500.
+
+- Olivia and Contestia print a few stray characters just before and after a message, in fldigi as well as here.
+  The app will need to hide them.
+- fldigi sometimes showed a line break in place of a space late in the line (Contestia 8/500). It came and went with
+  identical audio, so it looks like fldigi wrapping its window rather than a decoding error.
+
+## Simulated path
 PSK31 locks within about 15 Hz; the caller must be tuned closer than that.
 
 ```

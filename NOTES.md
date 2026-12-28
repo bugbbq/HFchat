@@ -21,9 +21,10 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - `engine/`: standalone modem engine, no GUI or fldigi needed. Olivia and Contestia use fldigi's codec
   with one bug fix (`engine/vendor/fldigi/SOURCE.md`); PSK31 and PSK63 are our own receiver.
   `engine/build.sh` builds it, `engine/run-bench.sh` measures it, `engine/RESULTS.md` has the numbers.
-- Built on macOS only so far. Windows and Linux builds are not tested.
+- Builds and tests on macOS and Linux. Windows is not tested.
+- Exchanges text with fldigi 4.2.03 in both directions, over virtual audio cables (`engine/RESULTS.md`).
 
 ## Next
-1. Play `engine/samples/*.wav` into fldigi and decode an fldigi recording, to confirm both directions.
-2. Live audio in and out, receive only, then connect the chat window.
+1. Rig connection through `rigctld`: read frequency and mode only, no transmit control.
+2. Live audio in and out, receive only, then connect the chat window. Hide stray characters around Olivia and Contestia messages.
 3. RTTY and THOR.
