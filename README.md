@@ -16,11 +16,12 @@ HFchat is for relaxed typed conversations on the air. It finds the stations on t
 there's no second program to set up.
 
 - **See who's on.** Stations are named on the waterfall by callsign and mode. Click one to read it, and the mode sets itself.
+- **Help getting started.** A short walkthrough sets up your callsign, sound and radio, and shows you around. Skip it if you like.
 - **Pick up where you left off.** Every station has one chat, across all bands and modes.
 - **Twelve families of modes.** PSK, QPSK, JTTY, Olivia, Contestia, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and MT63.
 - **Radio control built in**, through [Hamlib](https://hamlib.github.io).
 - **Log as you go**, to QRZ, World Radio League, Cloudlog or Wavelog, Log4OM, or any program that takes ADIF.
-- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose.
+- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for a new version, which you can turn off.
 
 | A chat | The mode menu | Dark |
 |---|---|---|

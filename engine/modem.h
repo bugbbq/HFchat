@@ -2,6 +2,7 @@
 // GPL-3.0, because it builds on fldigi's modem sources.
 // Define RX_ONLY to leave out everything that makes a signal.
 #pragma once
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -366,4 +367,5 @@ inline double span(const std::string& m) {
   size_t cut = m.find(m[0] == 'M' ? '-' : '/'); return cut == std::string::npos ? 250 : atof(m.c_str() + cut + 1);
 }
 
+#include "rsid.h"
 #include "scan.h"

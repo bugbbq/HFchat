@@ -1,5 +1,14 @@
 # What's new
 
+## 0.14.0
+
+- Many stations send an RSID, a short burst that says which mode they use. HFchat reads it and names the signal right away, in nearly every mode.
+- DominoEX 8, 11, 16 and 22 are named by themselves, usually within 6 to 13 seconds.
+- When the first look at a PSK or RTTY signal fails, the next one comes sooner.
+- THOR 8 is no longer taken for THOR 16.
+- A walkthrough for new users: callsign, sound and radio, then a short tour. It can be skipped, and is always there under **Help > Getting started**.
+- HFchat tells you when there is a new version to download. Turn that off in **Setup > Station**, or check yourself with **Help > Check for a new version**.
+
 ## 0.13.6
 
 - A station that comes back after a pause no longer gets a second label beside its old one.

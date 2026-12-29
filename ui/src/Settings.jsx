@@ -24,24 +24,29 @@ function Key({ site, saved, changed }) {
   return <form onSubmit={e => { e.preventDefault(); put(v); }}><Input.Wrapper label={`${name} API key`} labelElement="div" description={HELP[site]}><Group gap="xs" wrap="nowrap" mt={6}><PasswordInput flex={1} aria-label={`${name} API key`} placeholder={saved ? 'A key is saved. Enter a new one to replace it.' : 'Paste the key'} value={v} onChange={e => set(e.currentTarget.value)} autoComplete="off" />
     <Button type="submit" disabled={!v.trim()} loading={busy}>Check and save</Button>{saved && <Button variant="default" onClick={() => put('')}>Remove</Button>}</Group></Input.Wrapper></form>;
 }
+export function CallField() {
+  const [call, setCall] = useState(settings.get().call), badCall = call.trim() && !baseCall(call);
+  return <TextInput label="Your callsign" description="Lets HFchat spot people calling you, and tell your own signal from theirs." placeholder="Such as W4XAB" maxLength={16} spellCheck={false} data-autofocus value={call} error={badCall ? "That doesn't look like a callsign" : null}
+      onChange={e => { const v = e.currentTarget.value.toUpperCase(); setCall(v); if (!v.trim() || baseCall(v)) { settings.set({ call: baseCall(v) ?? '' }); refresh(); } }} />;
+}
 function Station() {
-  const s = useStore(settings, x => x), [call, setCall] = useState(s.call), [grid, setGrid] = useState(s.grid);
-  const badCall = call.trim() && !baseCall(call), badGrid = grid.trim() && !/^[A-R]{2}\d{2}([A-X]{2})?$/i.test(grid.trim());
-  return <Stack><TextInput label="Your callsign" description="Lets HFchat spot people calling you, and tell your own signal from theirs." placeholder="Such as W4XAB" maxLength={16} spellCheck={false} data-autofocus value={call} error={badCall ? "That doesn't look like a callsign" : null}
-      onChange={e => { const v = e.currentTarget.value.toUpperCase(); setCall(v); if (!v.trim() || baseCall(v)) { settings.set({ call: baseCall(v) ?? '' }); refresh(); } }} />
+  const s = useStore(settings, x => x), [grid, setGrid] = useState(s.grid);
+  const badGrid = grid.trim() && !/^[A-R]{2}\d{2}([A-X]{2})?$/i.test(grid.trim());
+  return <Stack><CallField />
     <TextInput label="Your grid square" description="Optional. Goes with the contacts you log." placeholder="Such as EM73" maxLength={6} value={grid} error={badGrid ? 'Such as EM73 or EM73AB' : null} onChange={e => { const v = e.currentTarget.value.toUpperCase(); setGrid(v); if (!v.trim() || /^[A-R]{2}\d{2}([A-X]{2})?$/.test(v.trim())) settings.set({ grid: v.trim() }); }} />
     <TextInput label="Your name" description="Optional, like the next two. Macros can use them." maxLength={60} value={s.name} onChange={e => settings.set({ name: e.currentTarget.value })} />
     <Group grow><TextInput label="Your town" maxLength={60} value={s.qth} onChange={e => settings.set({ qth: e.currentTarget.value })} /><TextInput label="Your antenna" maxLength={60} value={s.antenna} onChange={e => settings.set({ antenna: e.currentTarget.value })} /></Group>
     <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} />
-    <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => settings.set({ retro: e.currentTarget.checked })} /></Stack>;
+    <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => settings.set({ retro: e.currentTarget.checked })} />
+    <Switch label="Tell me about new versions" description="When HFchat starts, it asks GitHub for the latest version number. Nothing about you is sent." checked={s.updates} onChange={e => settings.set({ updates: e.currentTarget.checked })} /></Stack>;
 }
-function Radio() {
+export function SoundSource() {
   const { inputs, source, note, warn } = useStore(rx, x => x);
   const data = [{ group: 'Sound inputs', items: inputs.map(d => ({ value: d.id, label: d.label })) }, { group: 'Practice recordings', items: Object.entries(PRACTICE).map(([value, [, label]]) => ({ value, label: `Practice: ${label}` })) }];
-  return <Stack><Select label="Sound from the radio" description="On the FTdx10 this is usually called USB Audio CODEC." placeholder="Choose a sound input" data={data} value={source || null} allowDeselect={false} onChange={v => listen(v)} />
-    <Text size="sm" c={warn ? 'red' : 'dimmed'} role="status" mt={-8}>{note}</Text><Divider />
-    <RadioSetup /></Stack>;
+  return <><Select label="Sound from the radio" description="On the FTdx10 this is usually called USB Audio CODEC." placeholder="Choose a sound input" data={data} value={source || null} allowDeselect={false} onChange={v => listen(v)} />
+    <Text size="sm" c={warn ? 'red' : 'dimmed'} role="status" mt={-8}>{note}</Text></>;
 }
+const Radio = () => <Stack><SoundSource /><Divider /><RadioSetup /></Stack>;
 function Transmit() {
   const s = useStore(settings, x => x), { outputs, problem } = useStore(tx, x => x), rig = useStore(rx, x => x.rig), here = outputs.some(d => d.id === s.output);
   const why = !s.call ? 'Set your callsign first, under Station.' : !here ? 'Choose the sound output first.' : txProblem(rig, 1500, 31);
@@ -76,7 +81,7 @@ function Logging() {
     {keys.wrl && <WrlLogbook description="New contacts go here. You can pick another one when you log a contact." value={book} onChange={b => settings.set({ wrlBook: b })} />}
     <Divider /><Cloud saved={keys.cloudlog} changed={load} /><Divider />
     <Udp site="log4om" label="Log4OM" description="In Log4OM, open its connection settings and add an inbound UDP connection of the type ADIF_MESSAGE. Use the same port here." />
-    <Udp site="udp" label="ADIF over UDP" description="For any other program that listens for logged contacts as ADIF text." /><Divider /><Text size="sm" c="dimmed">Every contact is saved on this computer first. HFchat goes online only to check a key, list your logbooks and send the contacts you choose. Keys are stored encrypted. Programs reached over UDP don't answer, so check there that the contact arrived.</Text></Stack>;
+    <Udp site="udp" label="ADIF over UDP" description="For any other program that listens for logged contacts as ADIF text." /><Divider /><Text size="sm" c="dimmed">Every contact is saved on this computer first. HFchat goes online for your log only to check a key, list your logbooks and send the contacts you choose. Keys are stored encrypted. Programs reached over UDP don't answer, so check there that the contact arrived.</Text></Stack>;
 }
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);

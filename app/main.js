@@ -1,7 +1,7 @@
 // HFchat desktop app. The window's page may use the radio's sound input and output, and its own files. It has no network
 // access. It can ask to transmit, which is checked here and carried out by a separate program (rig/ptt.js) with its own time limit. This file goes online only to
-// send a logged contact, check a key, or list logbooks, when the operator asks (upload.js).
-import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme, net, protocol, safeStorage, session } from 'electron';
+// send a logged contact, check a key, or list logbooks, when the operator asks (upload.js), and to look for a new version (update.js), which can be turned off.
+import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme, net, protocol, safeStorage, session, shell } from 'electron';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import { Rig } from '../rig/rig.js';
 import { txProblem } from '../rig/bands.js';
 import { RadioServer } from './radio.js';
 import { Store } from './store.js';
+import { RELEASES, check } from './update.js';
 import { Transmitter } from './transmit.js';
 import { Uploader, adifFile, cloudAddress, sendUdp } from './upload.js';
 
@@ -85,7 +86,7 @@ const ASK = {
   tune: (freq, mode) => { if (tx.busy) throw new Error('HFchat is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
   log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')), stations: () => uploader.stations(key('cloudlog')),
   edit: what => { if (['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(what)) win?.webContents[what](); }, zoom: z => win?.webContents.setZoomFactor(Math.max(.7, Math.min(2, Number(z) || 1))),
-  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(),
+  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), update: () => check(app.getVersion()), download: () => shell.openExternal(RELEASES),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };
 ipcMain.handle('ask', (event, what, ...args) => {

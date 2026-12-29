@@ -1,11 +1,11 @@
 // Does the scanner find each signal, name its mode, and leave noise alone?
-// scantest modes | band | noise | ft8 | jtty
+// scantest modes | band | noise | ft8 | jtty | rsid | tones. The last two are long: add a number from 0 to 3 to run a quarter.
 #include <chrono>
 #include <cstdio>
 #include <random>
 #include "modem.h"
 static std::mt19937 g(11); static std::normal_distribution<double> noise;
-static const char* MODES[] = {"PSK31", "PSK63", "JTTY", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500", "Olivia-4/125", "Olivia-4/250", "Olivia-32/1000", "Contestia-4/250", "MT63-1000L"};
+static const char* MODES[] = {"PSK31", "PSK63", "JTTY", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500", "Olivia-4/125", "Olivia-4/250", "Olivia-32/1000", "Contestia-4/250", "MT63-1000L", "DominoEX-8", "DominoEX-11", "DominoEX-16", "DominoEX-22"};
 static void add(std::vector<double>& x, const char* mode, double hz, double at, double snr, const char* text) {
   auto s = makeModem(mode, hz)->modulate(text); double p = 0; for (double v : s) p += v * v; p /= s.size();
   double k = std::sqrt(std::pow(10, snr / 10) * 2500 / 4000 / p); size_t o = size_t(at * kRate);
@@ -23,11 +23,11 @@ static std::map<int, Got> scan(std::vector<double> x, double& cpu) {
   return out;
 }
 int main(int argc, char** argv) {
-  std::string what = argc > 1 ? argv[1] : "modes"; double cpu = 0; int bad = 0;
+  std::string what = argc > 1 ? argv[1] : "modes"; double cpu = 0; int bad = 0, turn = 0; const int part = argc > 2 ? atoi(argv[2]) : -1; auto mine = [&] { return part < 0 || turn++ % 4 == part; };
   if (what == "modes") for (const char* m : MODES) for (double snr : {8., -3.}) {
     if (snr < 0 && !strncmp(m, "PSK63", 5)) continue;
     std::vector<double> x; add(x, m, 1130, 5, snr, "CQ CQ CQ de W4XAB W4XAB W4XAB pse k. CQ CQ de W4XAB k"); x.resize(x.size() + 40000);
-    auto r = scan(x, cpu); bool ok = r.size() == 1 && r.begin()->second.mode == m && std::fabs(r.begin()->second.hz - 1130) < 13;
+    auto r = scan(x, cpu); bool ok = r.size() == 1 && r.begin()->second.mode == m && std::fabs(r.begin()->second.hz - 1130) < (m[0] == 'D' ? 25 : 13);   // DominoEX reads the steps between tones, so its place matters little
     printf("%s %s at %.0f dB (%.0f%% of a core)\n", ok ? "ok  " : "FAIL", m, snr, cpu); if (!ok) bad++;
     for (auto& [id, o] : r) if (!ok || snr < 0) printf("       %s %.0f Hz after %.0f s: %.90s\n", o.mode.c_str(), o.hz, o.first - 5, o.text.c_str());
   }
@@ -70,6 +70,26 @@ int main(int argc, char** argv) {
       left += extra; if (!jt || !psk) { printf("FAIL run %d: a station was missed\n", r); bad = 1; }
     }
     printf("%s JTTY: %d wrong labels left in %d runs\n", left ? "FAIL" : "ok  ", left, runs); bad |= left > 0;
+  }
+  if (what == "rsid") {                                                // announced: named at once, by one label, whatever the mode
+    int late = 0, runs = 0; double worst = 0;
+    for (auto& m : rsid::modes()) for (double snr : {10., -4.}) {
+      if (span(m.name) > 1100 || !mine()) continue; runs++;
+      std::vector<double> x, b = rsid::burst(m.number, 1207.3); double k = std::sqrt(std::pow(10, snr / 10) * 2500 / 4000 * 2); const double at = 6 + runs * .037, over = at + b.size() / kRate;
+      x.resize(size_t(at * kRate)); for (double v : b) x.push_back(k * v); add(x, m.name, 1207.3, over + .3, std::max(snr, 2.), "CQ CQ de W4XAB W4XAB W4XAB pse k"); x.resize(std::min(x.size(), size_t(28 * kRate)));
+      auto r = scan(x, cpu); int labels = 0; double first = 99; bool right = false; for (auto& [id, o] : r) if (o.mode != "Gone") { labels++; if (o.mode == m.name && std::fabs(o.hz - 1207.3) < 14) { right = true; first = o.first - over; } }
+      if (first > worst && first < 99) worst = first; if (!right || labels != 1 || first > 1) { late++; printf("FAIL %s at %.0f dB:", m.name, snr); for (auto& [id, o] : r) printf(" [%s %.0f Hz %.1f s]", o.mode.c_str(), o.hz, o.first - over); puts(""); fflush(stdout); }
+    }
+    printf("%s RSID: %d of %d wrong, slowest named %.1f s after the burst\n", late ? "FAIL" : "ok  ", late, runs, worst); bad |= late > 0;
+    std::vector<double> x(size_t(kRate) * 40), b = rsid::burst(87, 1500); for (size_t i = 0; i < b.size(); i++) x[size_t(10 * kRate) + i] += 2 * b[i];   // nothing follows: the label goes away again
+    auto r = scan(x, cpu); int left = 0; for (auto& [id, o] : r) left += o.mode != "Gone"; printf("%s an RSID with nothing after it: %d labels left\n", left ? "FAIL" : "ok  ", left); bad |= left > 0;
+  }
+  if (what == "tones") for (const char* m : {"THOR-8", "THOR-11", "THOR-16", "THOR-22", "THOR-5", "MFSK-16", "MFSK-11", "FSQ-4.5", "IFKP-1", "Olivia-16/250", "DominoEX-11", "DominoEX-16"}) {   // lookalikes
+    if (!mine()) continue;
+    int wrong = 0, right = 0; std::string what_; for (int run = 0; run < 3; run++) {
+      std::string t; const char* words[] = {"the", "antenna", "K4DDD", "599", "dipole", "weather", "CQ", "de", "W4XAB", "rain,", "fine", "here", "today.", "Bob", "and", "thanks", "ALABAMA", "50", "watts", "73"}; while (t.size() < 200) { t += words[g() % 20]; t += ' '; }
+      std::vector<double> x; add(x, m, 1400, 3, run ? 2 : 14, t.c_str()); if (x.size() > 60 * 8000) x.resize(60 * 8000); auto r = scan(x, cpu); for (auto& [id, o] : r) if (o.mode == m) right++; else if (o.mode != "Gone") { wrong++; char at[60]; snprintf(at, 60, " %s %.0f Hz %.0f s", o.mode.c_str(), o.hz, o.first); what_ += at; } }
+    printf("%s %s: right %d, wrong %d%s\n", wrong ? "FAIL" : "ok  ", m, right, wrong, what_.c_str()); bad |= wrong > 0; fflush(stdout);
   }
   if (what == "noise") { std::vector<double> x(size_t(kRate) * 300); auto r = scan(x, cpu); printf("noise: %zu false signals in 5 minutes, %.0f%% of a core\n", r.size(), cpu); for (auto& [id, o] : r) printf("  %s %.0f %s\n", o.mode.c_str(), o.hz, o.text.c_str()); bad = !r.empty(); }
   return bad ? 1 : 0;

@@ -1,6 +1,7 @@
 // The modes that send one tone at a time: MFSK, DominoEX, THOR, FSQ and IFKP. HFchat's own code; the letter tables are fldigi's.
 #pragma once
 #include <functional>
+#include <set>
 #include "modem.h"
 #include "mfskvaricode.h"
 #include "thorvaricode.h"
@@ -283,9 +284,11 @@ struct Steps {
 // THOR: 18 tones, four bits to a step, with the same kind of code as MFSK.
 class ThorModem : public ToneModem {
   const ConvCode code; const int depth, flushing; const Steps steps{18, 2}; std::vector<double> last; Interleaver<float> back; Viterbi vit; std::vector<Viterbi::Bit> got; unsigned shreg = 0;
+  double repeats = 0;                                                             // how often a tone comes twice or moves by one. THOR never does that, but THOR 8 looks so to a THOR 16 receiver.
   void take(std::vector<double> e, double noise) {
     likely(e, noise, ear.signal); if (last.empty()) { last = e; return; }
     std::vector<double> w = steps.weigh(last, e); last = std::move(e); float soft[4];
+    repeats += ((std::max(w[16], w[17]) > *std::max_element(w.begin(), w.begin() + 16)) - repeats) / 40;
     for (int b = 0; b < 4; b++) { double one = -1e9, zero = -1e9; for (int v = 0; v < 16; v++) { double& x = v >> (3 - b) & 1 ? one : zero; x = std::max(x, w[size_t(v)]); } soft[b] = float(one - zero); }
     back.pass(soft); got.clear(); vit.feed(soft[0], soft[1], got); vit.feed(soft[2], soft[3], got);
     for (auto& g : got) {
@@ -299,6 +302,7 @@ class ThorModem : public ToneModem {
     flushed = strong ? 700 : 250; if (strong) gate.wait = 450; gate.slack = .04;
     ear.symbol = [this](const std::vector<double>& e, double noise, double) { take(e, noise); };
   }
+  double sure() const override { return repeats > .25 ? 0 : ToneModem::sure(); }
   double tail() const override { return (4.0 * depth + vit.lag() / 2 + 40) * tones.symbol + 2; }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
@@ -317,11 +321,20 @@ class ThorModem : public ToneModem {
 // DominoEX: 18 tones, one to three steps to a letter, and no error correction.
 class DominoModem : public ToneModem {
   const Steps steps{18, 2}; std::vector<double> last; std::vector<int> word; bool weak = false;
+  // Other tone modes read as text here too. But only DominoEX never repeats a tone or moves by one, and never sends four steps for one letter.
+  // `shape` grows with each letter that keeps to those rules.
+  double shape = 0; std::deque<int> chars, places;
+  static int kinds(const std::deque<int>& d) { return int(std::set<int>(d.begin(), d.end()).size()); }
+  static void push(std::deque<int>& d, int x) { d.push_back(x); if (d.size() > 40) d.pop_front(); }
   void take(std::vector<double> e, double noise, double share) {
     likely(e, noise, ear.signal); gate.unit(share, 1); if (last.empty()) { last = e; return; }
-    std::vector<double> w = steps.weigh(last, e); last = std::move(e); int v = int(std::max_element(w.begin(), w.begin() + 16) - w.begin()); double second = -1e9; for (int i = 0; i < 16; i++) if (i != v) second = std::max(second, w[size_t(i)]);
+    std::vector<double> w = steps.weigh(last, e); last = std::move(e); int v = int(std::max_element(w.begin(), w.begin() + 16) - w.begin()); push(places, int(std::max_element(last.begin(), last.end()) - last.begin()));
+    if (std::max(w[16], w[17]) > w[size_t(v)]) shape -= 1; double second = -1e9; for (int i = 0; i < 16; i++) if (i != v) second = std::max(second, w[size_t(i)]);
     if (v < 8) {                                                                // the first step of a letter is always below 8, and the rest never are
-      if (!word.empty() && word.size() <= 3) { unsigned s = 0; for (int x : word) s = s << 4 | unsigned(x); int c = dominoex_varidec(s); if (c >= 0 && c < 256) say(c, weak); }
+      if (!word.empty() && word.size() <= 3) { unsigned s = 0; for (int x : word) s = s << 4 | unsigned(x); int c = dominoex_varidec(s); if (c >= 0 && c < 256) say(c, weak); push(chars, c);
+        const bool plain = c >= 256 || (c >= 0 && c < 128 && (isalnum(c) || strchr(" .,?/-\n\r:'", c))); shape += plain ? .03 : -.5; }
+      else if (!word.empty()) shape -= 1;
+      shape = std::clamp(shape, 0.0, 2.0);
       word.clear(); weak = false;
     }
     if (word.size() < 4) word.push_back(v); weak |= w[size_t(v)] - second < 3;
@@ -330,6 +343,7 @@ class DominoModem : public ToneModem {
   DominoModem(double symbol, int spread, double centre_) : ToneModem({symbol, spread / symbol, 18}, centre_, 2, std::clamp(int(2 / symbol), 8, 30), 2, .24, .9) {
     ear.symbol = [this](const std::vector<double>& e, double noise, double share) { take(e, noise, share); };
   }
+  double sure() const override { return active() && kinds(places) >= 9 && kinds(chars) >= 8 ? shape : 0; }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
     std::vector<int> out; int tone = 0; auto send = [&](int v) { tone = (tone + 2 + v) % 18; out.push_back(tone); };

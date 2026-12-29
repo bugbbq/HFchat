@@ -9,12 +9,12 @@ struct Signal { int id; std::string mode; double hz; bool on; double last; std::
 class Scanner {
   static constexpr int kFft = 2048, kKeep = 160000, kBins = 768;       // 20 s of sound; up to 3000 Hz
   static constexpr double kBin = kRate / kFft;
-  struct Trial { std::string mode; double hz, width; std::unique_ptr<Modem> rx; double since; int spot; Signal* sig; double heard; std::string text; };
-  struct Spot { double hz, until; int kind; };
+  struct Trial { std::string mode; double hz, width; std::unique_ptr<Modem> rx; double since; int spot; Signal* sig; double heard; std::string text; bool told = false; };   // told: named by an RSID, but not heard yet
+  struct Spot { double hz, until; int kind; }; struct Later { double hz, at; int spot; };
   std::vector<double> ring = std::vector<double>(kKeep), power = std::vector<double>(kBins), slow = power, base = power;
   long total = 0; int ids = 0, spots = 0;
-  std::vector<Trial> trials; std::vector<Spot> tried; std::map<int, Signal*> jt;
-  jtty::Band band;
+  std::vector<Trial> trials; std::vector<Spot> tried; std::vector<Later> later; std::map<int, Signal*> jt;
+  jtty::Band band; rsid::Reader announcements;
   double settle = 0;
   double now() const { return total / kRate; }
 
@@ -24,18 +24,32 @@ class Scanner {
   enum { Narrow, Small, Wide, Broad };
   static int kind(const std::string& m) { return m[0] == 'P' || rtty(m) ? Narrow : width(m) < 200 ? Small : width(m) < 700 ? Wide : Broad; }
   static bool wide(const std::string& m) { return kind(m) != Narrow; }
-  // Only modes that give themselves away by their error correction, or by text nothing else would make, are named. DominoEX, FSQ, IFKP and
-  // QPSK aren't: their receivers read a kind of text in many other signals.
+  // Only modes that give themselves away by their error correction, or by text nothing else would make, are named. FSQ, IFKP and QPSK
+  // aren't, unless an RSID announces them: their receivers read a kind of text in many other signals.
   static const std::vector<const char*>& modes(int kind) {
     static const std::vector<const char*> of[] = {{"PSK31", "PSK63", "PSK125", "RTTY-45"}, {"Olivia-4/125", "Olivia-8/125", "Contestia-4/125", "Contestia-8/125"},
       {"Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500", "Olivia-4/250", "Olivia-4/500", "Contestia-4/250", "Contestia-16/250", "Contestia-4/500", "Contestia-16/500", "MFSK-8", "MFSK-16", "MFSK-32", "THOR-8", "THOR-11", "THOR-16", "THOR-22", "MT63-500L"},
       {"Olivia-32/1000", "Olivia-16/1000", "Olivia-8/1000", "Contestia-16/1000", "Contestia-32/1000", "MFSK-64", "MT63-1000L", "MT63-1000S"}};
     return of[kind];
   }
+  // DominoEX has no error correction, so its receivers must be placed well. They start a little later, when the signal has shown its edges.
+  static const std::vector<const char*>& dominos() { static const std::vector<const char*> all = {"DominoEX-8", "DominoEX-11", "DominoEX-16", "DominoEX-22"}; return all; }
+  void startDominos() {
+    for (size_t i = 0; i < later.size();) {
+      const Later l = later[i]; if (now() < l.at) { i++; continue; } later.erase(later.begin() + long(i));
+      if (taken(l.hz - 60, l.hz + 60)) continue;
+      int c = int(l.hz / kBin), a = std::max(26, c - 72), b = std::min(kBins - 1, c + 72); double sum = 0, low = l.hz, high = l.hz, run = 0;
+      double top = 0; for (int j = a; j <= b; j++) top = std::max(top, slow[j] - base[j]); auto over = [&](int j) { return std::max(0.0, std::min(slow[j] - base[j], top * .1)); };   // count strong and weak tones nearly alike
+      for (int j = a; j <= b; j++) sum += over(j);
+      for (int j = a; j <= b; j++) { double was = run; run += over(j); if (was < .04 * sum && run >= .04 * sum) low = j * kBin; if (was < .96 * sum && run >= .96 * sum) high = j * kBin; }
+      for (const char* m : dominos()) start(m, (low + high) / 2, l.spot, 12);
+      return;
+    }
+  }
   /** Seconds a trial gets. The slowest modes need several seconds for each few letters. */
-  static double patience(const std::string& m) { return kind(m) == Narrow ? 5 : kind(m) == Small || m == "MT63-500L" ? 26 : 14; }
+  static double patience(const std::string& m) { return kind(m) == Narrow ? 5 : kind(m) == Small || m == "MT63-500L" ? 26 : m[0] == 'D' ? 12 : 14; }
   // How sure a receiver must be before it is believed. Those that read anything with tones in it as a kind of text need more.
-  static double bar(const std::string& m) { return m[0] == 'M' || m[0] == 'T' || m[0] == 'R' || m == "PSK125" ? 2 : m[0] == 'Q' ? 2.5 : m.find("-4/") != std::string::npos ? 1.5 : 1; }
+  static double bar(const std::string& m) { return m[0] == 'M' || m[0] == 'T' || m[0] == 'R' || m == "PSK125" ? 2 : m[0] == 'D' ? 1.1 : m[0] == 'Q' ? 2.5 : m.find("-4/") != std::string::npos ? 1.5 : 1; }
   void replay(Modem& m, double seconds, std::string& text) {
     long n = std::min<long>({long(seconds * kRate), total, kKeep}); std::vector<double> x(n);
     for (long i = 0; i < n; i++) x[i] = ring[(total - n + i) % kKeep];
@@ -100,15 +114,16 @@ class Scanner {
       for (double off : {0., -62.5, 62.5}) start("PSK125", p.hz + off, spots, 3);
       // RTTY is two tones, and this peak is one of them.
       for (double off : {-85., 85.}) start("RTTY-45", p.hz + off, spots, 4);
-      tried.push_back({p.hz, now() + 9, Narrow}); narrow++;
+      tried.push_back({p.hz, now() + 6, Narrow}); narrow++;
     }
+    startDominos();
     // One wider spot at a time: starting its receivers with the last seconds of sound is a lot of work at once.
     if (now() < 6) return;
     auto begin = [&](int k, double hz, double seconds) { ++spots; for (const char* m : modes(k)) start(m, hz, spots, seconds); tried.push_back({hz, now() + patience(modes(k)[0]) + 6, k}); };
     for (const Peak& p : pick(31, 8, 1.2, slow)) {
       if (busy[Wide] >= 4) break;
       if (recent(p.hz, Wide, 130) || taken(p.hz - 60, p.hz + 60)) continue;
-      begin(Wide, p.hz, 12); return;
+      begin(Wide, p.hz, 12); later.push_back({p.hz, now() + 4, spots}); return;
     }
     for (const Peak& p : pick(14, 4, 1.5, slow)) {
       if (busy[Small] >= 2) break;
@@ -148,6 +163,8 @@ class Scanner {
       const double low = tone(t.rx->tuned() - 85), high = tone(t.rx->tuned() + 85);
       if (std::min(low, high) < .06 * std::max(low, high)) return 0;
     }
+    // THOR sends the very same tones. Its error correction tells which it is.
+    if (t.mode[0] == 'D') for (auto& o : trials) if (o.spot == t.spot && o.mode[0] == 'T' && o.mode.substr(4) == t.mode.substr(8) && o.rx->sure() > .4) return 0;
     return t.rx->sure() / bar(t.mode);
   }
   void judge() {
@@ -164,14 +181,18 @@ class Scanner {
         if (std::max(left, right) > 8 * std::min(left, right)) continue;
       }
       over.push_back(t.spot);
+      // One tone of a DominoEX signal can pass for PSK for a moment.
+      if (t.mode[0] == 'D') for (auto& o : trials) if (o.sig && kind(o.mode) == Narrow && std::fabs(o.sig->hz - hz) < t.width / 2 && now() - o.sig->since < 20) { o.sig->mode = "Gone"; o.sig->on = false; o.sig->fresh.clear(); o.sig->changed = true; }
       if (taken(hz - t.width / 4, hz + t.width / 4)) continue;         // another trial has this one already
       t.sig = claim(t.mode, hz); t.sig->fresh += clean(t.text); t.sig->changed = true; t.heard = now();
     }
     for (auto& t : trials) if (t.sig) {
-      bool on = t.rx->active(); if (on) { t.heard = t.sig->last = now(); if (std::fabs(t.sig->hz - t.rx->tuned()) > 3) { t.sig->hz = t.rx->tuned(); t.sig->changed = true; } }
+      bool on = t.rx->active(); if (on) { t.told = false; t.heard = t.sig->last = now(); if (std::fabs(t.sig->hz - t.rx->tuned()) > 3) { t.sig->hz = t.rx->tuned(); t.sig->changed = true; } }
       bool show = now() - t.heard < 2; if (show != t.sig->on) { t.sig->on = show; t.sig->changed = true; }
     }
     trials.erase(std::remove_if(trials.begin(), trials.end(), [&](const Trial& t) {
+      if (t.told && now() - t.since > 20) { t.sig->mode = "Gone"; t.sig->on = false; t.sig->changed = true; return true; }   // announced, but nothing came
+      if (t.sig && t.sig->mode == "Gone") return true;
       if (t.sig) return now() - t.heard > 25;
       return std::find(over.begin(), over.end(), t.spot) != over.end() || now() - t.since > patience(t.mode);
     }), trials.end());
@@ -187,6 +208,19 @@ class Scanner {
       trials.erase(std::remove_if(trials.begin(), trials.end(), [&](const Trial& t) { return t.sig == s.get(); }), trials.end());
       s->mode = "Gone"; s->on = false; s->fresh.clear(); s->changed = true;
     }
+  }
+  /** A station has sent an RSID: it says which mode comes next, and where. */
+  void announced(const rsid::Found& f) {
+    const double half = width(f.mode) / 2;
+    for (auto& t : trials) if (t.sig && t.mode == f.mode && std::fabs(t.sig->hz - f.hz) < std::max(12.0, half / 2)) { t.heard = std::max(t.heard, now() - 15); return; }   // some send it again at the end
+    // Whatever was being tried here was a guess. A label that came with the burst was a wrong one.
+    trials.erase(std::remove_if(trials.begin(), trials.end(), [&](const Trial& t) {
+      if (std::fabs((t.sig ? t.sig->hz : t.hz) - f.hz) > (kind(t.mode) == Narrow ? 100 : half + t.width / 2)) return false;
+      if (!t.sig) return true; if (now() - t.sig->since > 4) return false;
+      t.sig->mode = "Gone"; t.sig->on = false; t.sig->fresh.clear(); t.sig->changed = true; return true;
+    }), trials.end());
+    Signal* s = claim(f.mode, f.hz); s->on = s->changed = true;
+    trials.push_back({f.mode, f.hz, width(f.mode), makeModem(f.mode, f.hz), now(), ++spots, s, now(), "", true});
   }
   void jttyText() {
     static thread_local std::map<int, size_t> shown;
@@ -205,6 +239,7 @@ class Scanner {
     long before = total; total += long(n);
     band.feed(x, n); jttyText();
     for (auto& t : trials) { std::string s = t.rx->feed(x, n); if (t.sig) { if (!s.empty()) { t.sig->fresh += clean(s); t.sig->changed = true; } } else t.text += s; }
+    for (auto& f : announcements.feed(x, n)) announced(f);
     if (total >= kFft && total / 1024 != before / 1024) look();
     if (total / 4000 != before / 4000) { judge(); if (now() > 1.5) propose(); }
   }
@@ -215,6 +250,7 @@ class Scanner {
     if (near) { hz = near->hz; return near->mode; }
     std::string best; double top = .99, at = hz;
     std::vector<const char*> all{"QPSK31"}; for (int k : {Narrow, Small, Wide, Broad}) all.insert(all.end(), modes(k).begin(), modes(k).end());
+    all.insert(all.end(), dominos().begin(), dominos().end());
     for (const char* m : all) {
       auto rx = makeModem(m, hz); long n = std::min<long>(total, kKeep); std::vector<double> buf(1024); double peak = 0, tuned = hz;
       for (long i = 0; i + 1024 <= n; i += 1024) { for (int j = 0; j < 1024; j++) buf[j] = ring[(total - n + i + j) % kKeep]; rx->feed(buf.data(), 1024); if (rx->sure() > peak) { peak = rx->sure(); tuned = rx->tuned(); } }

@@ -59,3 +59,5 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .fav{flex:none;overflow:visible;color:#fcc419;stroke:light-dark(#a66300,transparent);stroke-width:2px;stroke-linejoin:round}
 /* In a short window the side column scrolls, so the chats can still be reached. */
 nav{overflow-y:auto}
+/* The tour dims everything but the part it talks about. */
+.shade{position:fixed;inset:0;z-index:300}.spot{position:fixed;z-index:301;pointer-events:none;border-radius:var(--mantine-radius-sm);outline:2px solid var(--mantine-primary-color-filled);outline-offset:-2px;box-shadow:0 0 0 200vmax rgb(0 0 0/.55)}

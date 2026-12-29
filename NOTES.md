@@ -29,7 +29,7 @@ Every transmission has a stop control and a time limit. Test receive first, then
   Reading works with the FTdx10 on Windows, 2026-12-27; tuning it has not been tried on the real radio.
 - `app/`: the desktop app (Electron), the window. The engine runs inside it as WebAssembly, one build for
   every system, compiled without transmit code (`engine/build-wasm.sh`). It goes online only
-  for logging. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
+  for logging, and to look for a new version (`app/update.js`), which can be turned off. Tested on Linux with a virtual sound cable and simulated radio. The Windows build runs and decodes signals on the
   first user's PC, 2026-12-28.
 
 - Chats: `app/store.js` keeps every message in `history.db` in the user's app data folder (SQLite). `ui/src/calls.js` decides the
@@ -42,8 +42,10 @@ Every transmission has a stop control and a time limit. Test receive first, then
   receiver: a mode should miss under 1 in 100. PSK31 misses the first letter more often when it is 3 or 4 Hz off tune.
 - `engine/scan.h`: finds every signal in the passband, names its mode and reads it, for the waterfall labels. `engine/build/scantest`
   and `jttytest` check both. Uses about 5% of one core on a
-  quiet band, and up to 35% while it tries a wide signal. DominoEX, FSQ, IFKP and QPSK are left out on purpose: their receivers read a kind of text in
-  many other signals. `scantest ft8` checks that spurs of a strong FT8 station get no label.
+  quiet band, and up to 35% while it tries a wide signal. FSQ, IFKP and QPSK are left out on purpose: their receivers read a kind of text in
+  many other signals. DominoEX is named by the rules its tones keep to (`shape` in `tones.h`), and a THOR receiver that makes sense of it wins.
+  `engine/rsid.h` reads RSID bursts, which name a signal at once, those left out included. `scantest rsid` and `scantest tones` (lookalikes) check
+  this; both are long, so run the four quarters side by side: `scantest rsid 0` to `3`. `scantest ft8` checks that spurs of a strong FT8 station get no label.
 - `app/icon/`: the bubble shows the letter Z in RTTY code (low tone first, then 10001). Sizes 16 and 32 use `icon-small.svg`, drawn to
   whole pixels.
 - `ui/`: the window (React and Mantine, built by Vite into `app/ui`). Only the picked signal is saved; labels and Heard are live only.
@@ -102,9 +104,11 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - 0.12.0: many more modes. `engine/tones.h` has the ones that send one tone at a time (THOR, MFSK, DominoEX, FSQ, IFKP) and `engine/more.h` RTTY, QPSK and
   MT63. fldigi's letter tables and its MT63 code are used as they are; the rest is new. Each speed was read by fldigi and read from it, over a
   virtual cable, except FSQ, IFKP, RTTY 50 and RTTY 75, which have only been checked against HFchat's own sound. `ui/src/modes.js` lists the modes, `span()` in
-  `engine/modem.h` their widths. The scanner knows only the common ones, because uncoded tone modes such as DominoEX and FSQ read each other's
+  `engine/modem.h` their widths. The scanner knows only the common ones, because uncoded tone modes such as FSQ read each other's
   signals as plausible text. Calling frequencies: FSQ's from its operating rules; modes without their own share Olivia's.
 
 ## Next
 1. First JTTY contact on the air. FSQ with a real FSQCALL station.
 2. A Windows installer. RSID, which names a mode at the start of a transmission. PSKReporter spots, off unless turned on.
+- 0.14.0: RSID, DominoEX labels, a walkthrough for new users (`ui/src/Welcome.jsx`; it opens by itself only where no settings exist yet) and a check
+  for new versions (`ui/src/updates.jsx`).

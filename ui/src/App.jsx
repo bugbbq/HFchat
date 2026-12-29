@@ -15,6 +15,8 @@ import { BANDS, callingHz, hasSpot, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { goTo, rx } from './receiver.js';
 import { ask, settings, useStore } from './store.js';
+import { Welcome } from './Welcome.jsx';
+import { checkUpdates } from './updates.jsx';
 
 const COLORS = { '160m': 'red', '80m': 'orange', '60m': 'orange', '40m': 'yellow', '30m': 'lime', '20m': 'green', '17m': 'teal', '15m': 'cyan', '12m': 'blue', '10m': 'indigo', '6m': 'violet', '2m': 'grape', '70cm': 'pink' };
 export const Band = ({ band, ...rest }) => (band ? <Badge variant="light" color={COLORS[band] ?? 'gray'} tt="none" {...rest}>{band}</Badge> : null);
@@ -38,10 +40,11 @@ export function BandMenu() {
 function About({ opened, close }) {
   const [v, set] = useState(''); useEffect(() => { ask('version').then(set); }, []);
   return <Dialog opened={opened} onClose={close} title="About HFchat"><Text size="sm">Version {v}</Text><Text size="sm" mt="xs">Created by <b>AI4ZD</b></Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It builds on fldigi's modem code, which is free software under the GNU GPL, version 3.</Text>
-    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
+    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose, and to look for a new version if you let it.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
 }
 export function App() {
-  const [panel, show] = useState(null), call = useStore(settings, s => s.call), close = () => show(null), tab = ['log', 'about'].includes(panel) ? null : panel;
+  const [panel, show] = useState(() => (settings.get().welcomed ? null : 'welcome')), call = useStore(settings, s => s.call), close = () => show(null), tab = ['log', 'about', 'welcome'].includes(panel) ? null : panel, first = panel === 'welcome';
+  useEffect(() => { if (first) return; const t = setTimeout(checkUpdates, 4000); return () => clearTimeout(t); }, [first]);
   return (
     <div className="app">
       <div className="top" role="region" aria-label="HFchat">
@@ -51,6 +54,6 @@ export function App() {
       </div>
       <Receiver openSettings={() => show('radio')} />
       <main><Sidebar /><Thread openSettings={show} /></main>
-      <OnAir /><ChatDialogs /><MacroEditor /><Settings tab={tab} close={close} /><Logbook opened={panel === 'log'} close={close} openSettings={() => show('logging')} /><About opened={panel === 'about'} close={close} />
+      <OnAir /><ChatDialogs /><MacroEditor /><Settings tab={tab} close={close} /><Logbook opened={panel === 'log'} close={close} openSettings={() => show('logging')} /><About opened={panel === 'about'} close={close} /><Welcome opened={first} close={close} />
     </div>);
 }
