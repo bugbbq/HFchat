@@ -8,6 +8,7 @@
 - While you send, the callsigns and signs HFchat adds are clearly fainter than your own words. That now includes the ones in macros and calls.
 - **Delete old messages**, in **Setup > Look and chats**: after 1 day, 1 week, 1 month or 1 year. It is off unless you turn it on, asks before it deletes the first ones, and never touches your contact log.
 - Point at a chat and click the star to make it a favorite, or to undo that. Right-click a chat for its menu.
+- The waterfall keeps its dark background in light mode, so signals are as easy to see there.
 - Callsigns in the chat list and modes in the mode menu stand out more.
 - No more "On the PSK31 spot" beside the mode. The button to go there still appears when you're somewhere else.
 - The empty contact log says how to get a contact into it.
