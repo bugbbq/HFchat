@@ -46,8 +46,8 @@ Every transmission has a stop control and a time limit. Test receive first, then
   many other signals. DominoEX is named by the rules its tones keep to (`shape` in `tones.h`), and a THOR receiver that makes sense of it wins.
   `engine/rsid.h` reads RSID bursts, which name a signal at once, those left out included. `scantest rsid` and `scantest tones` (lookalikes) check
   this; both are long, so run the four quarters side by side: `scantest rsid 0` to `3`. `scantest ft8` checks that spurs of a strong FT8 station get no label.
-- `app/icon/`: the bubble shows the letter Z in RTTY code (low tone first, then 10001). Sizes 16 and 32 use `icon-small.svg`, drawn to
-  whole pixels.
+- `app/icon/`: the bubble shows the letter Z in RTTY code from top to bottom (left: the low tone first, then 10001). Size 32 uses `icon-medium.svg` and size 16
+  `icon-small.svg`, both drawn to whole pixels.
 - `ui/`: the window (React and Mantine, built by Vite into `app/ui`). Only the picked signal is saved; labels and Heard are live only.
 - A session is a run of messages on one band and mode with no gap over 30 minutes (`ui/src/sessions.js`). One session is one contact.
 - `app/upload.js`: QRZ and World Radio League. Written from other open programs that use them, and tested against stand-ins only: neither

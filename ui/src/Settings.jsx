@@ -1,4 +1,5 @@
 import { Alert, Button, Checkbox, Divider, Group, Input, PasswordInput, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { hush, jingle } from './jingle.js';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { RadioSetup } from './RadioSetup.jsx';
@@ -53,7 +54,7 @@ function General() {
   const s = useStore(settings, x => x);
   return <Stack>
     <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} />
-    <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => settings.set({ retro: e.currentTarget.checked })} />
+    <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => { settings.set({ retro: e.currentTarget.checked }); e.currentTarget.checked ? jingle({ ...s, sending: tx.get().phase !== 'idle' }) : hush(); }} />
     <Checkbox label="Show callsigns and sign-offs in messages" description="Such as “W4XAB de K7XDE” and the k or sk at the end. They are always sent, whether you see them here or not." checked={s.signs} onChange={e => settings.set({ signs: e.currentTarget.checked })} />
     <Tidy /><Divider />
     <Switch label="Tell me about new versions" description="When HFchat starts, it asks GitHub for the latest version number. Nothing about you is sent." checked={s.updates} onChange={e => settings.set({ updates: e.currentTarget.checked })} /></Stack>;

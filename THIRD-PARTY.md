@@ -28,7 +28,7 @@ All of it is in `engine/vendor/fldigi/`, with the original notices. [SOURCE.md](
 ## Written for HFchat
 
 Everything else, including the receivers and transmitters for PSK, QPSK, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and JTTY, the RSID reader, the scanner, the
-window, the icons, the sounds and the practice recordings. This is not a clean-room project, and under the GPL it needn't be: the modes were written from their published
+window, the icons, the 8-bit tune and the practice recordings. This is not a clean-room project, and under the GPL it needn't be: the modes were written from their published
 descriptions and, where those leave gaps, from how fldigi does it. They were tested by exchanging signals with fldigi and WSJT-X. Facts that every program must share to be understood on the air, such as mode numbers, tone spacings and codes, are the same.
 
 HFchat isn't connected with or endorsed by the authors of fldigi, WSJT-X, Hamlib or the logbooks it can send to. Their names belong to them.

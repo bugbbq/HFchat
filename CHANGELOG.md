@@ -9,7 +9,10 @@
 - **Delete old messages**, in **Setup > Look and chats**: after 1 day, 1 week, 1 month or 1 year. It is off unless you turn it on, asks before it deletes the first ones, and never touches your contact log.
 - Point at a chat and click the star to make it a favorite, or to undo that. Right-click a chat for its menu.
 - The waterfall keeps its dark background in light mode, so signals are as easy to see there.
-- Callsigns in the chat list and modes in the mode menu stand out more.
+- Each chat in the list has its own box, and callsigns there and modes in the mode menu stand out more.
+- A new icon: the letter Z in RTTY again, now from top to bottom, as you'd see it on a waterfall.
+- The marker around the signal you're on is a paler orange.
+- 8-bit mode plays a short tune when you switch it on. Its rhythm is CQ in Morse code. It never goes to the radio.
 - No more "On the PSK31 spot" beside the mode. The button to go there still appears when you're somewhere else.
 - The empty contact log says how to get a contact into it.
 - Setup has a new page, **Look and chats**, with the color scheme, 8-bit mode and the settings for new versions, which used to be under Station.
