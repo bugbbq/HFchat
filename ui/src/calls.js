@@ -9,6 +9,8 @@ export function baseCall(text) {
   const parts = String(text ?? '').trim().toUpperCase().split('/').filter(p => new RegExp(`^${CALL}$`).test(p));
   return parts.sort((a, b) => b.length - a.length)[0] ?? null;
 }
+/** Received text without codes that stand for no letter. The reader before 0.8.1 let some through, and they are in saved messages. */
+export const readable = text => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\ufffd]/g, '');
 // One wrong letter apart: probably the same station with a misprint.
 const near = (a, b) => a !== b && a.length === b.length && [...a].filter((c, i) => c !== b[i]).length === 1;
 /** Is `a` a callsign with its start or end missing? "KD0W" is a piece of "KD0WGB". */

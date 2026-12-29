@@ -6,7 +6,7 @@ import { ChatMenu } from './ChatMenu.jsx';
 import { Composer } from './Composer.jsx';
 import { Dialog } from './Dialog.jsx';
 import { LogContact } from './LogContact.jsx';
-import { addressed, baseCall } from './calls.js';
+import { addressed, baseCall, readable } from './calls.js';
 import { ALL, HEARD, chat, clearUnsorted, discard, move, spot } from './messages.js';
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
@@ -31,7 +31,7 @@ function Bubble({ m, live, heard, sort, side, other }) {
       {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}</Text>}
         {other && <Text size="sm" c="dimmed">Overheard, to {other}</Text>}
         {hail && <Badge size="sm" tt="none">Calling you</Badge>}{m.practice && <Text size="xs" c="dimmed">Practice, not saved</Text>}</div>}
-      <div className="line"><Tooltip label={when(m.t).time} position={m.me ? 'left' : 'right'} openDelay={300}><p>{m.text}</p></Tooltip>
+      <div className="line"><Tooltip label={when(m.t).time} position={m.me ? 'left' : 'right'} openDelay={300}><p>{readable(m.text)}</p></Tooltip>
         {!heard && !live && !moving && <ActionIcon className="act" variant="subtle" color="gray" aria-label="Move to another chat" title="Move to another chat" onClick={() => setMoving(true)}><IconArrowForwardUp size={17} /></ActionIcon>}</div>
       {(moving || (sort && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
     </div>);

@@ -15,7 +15,7 @@ modes it has only been tested here, so start those with a dummy load.
 
 ## Use it on Windows
 
-1. Download `HFchat-0.8.0-windows.zip`, right-click it and choose **Extract All**.
+1. Download `HFchat-0.8.1-windows.zip`, right-click it and choose **Extract All**.
 2. Open the `HFchat-win32-x64` folder and run `HFchat.exe`.
 3. Click **Set your callsign** and enter it.
 4. In **Setup > Radio and sound**, choose your radio's sound input, or a practice recording to try it without a radio.

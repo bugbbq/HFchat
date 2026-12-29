@@ -122,9 +122,70 @@ class MfskModem : public Modem {
 // BPSK at 31.25 baud (rate 1) or 62.5 baud (rate 2).
 class PskModem : public Modem {
   using C = std::complex<double>;
-  static constexpr long kHold = 26;      // symbols
-  struct Letter { char c; long at; double clear; };   // clear: how steady its own symbols were, 1 at best and about 0 for noise
-  std::deque<Letter> held; long symbols = 0; double steady = 0, recent[4] = {}; int bits = 0;
+  static constexpr long kHold = 40;      // symbols; it takes about this long to notice that a signal has gone
+  // Reading text: rather than settling each bit by itself, several readings of the last letters are followed side by side, each
+  // with its own idea of the carrier's phase, and the likeliest wins. Only real letters are possible, so one bad bit costs less.
+  struct Letter { unsigned char c; long from, at; };
+  struct Reading { double cost = 0; C ref = 0; unsigned code = 0; long from = 0; unsigned char last = ' '; bool junk = false; std::vector<Letter> text; };
+  std::vector<Reading> readings{Reading()}; double noise = 1, power = 1; long symbols = 0; int accent = 0;
+  struct Heard { double clear; bool open; } heard[256] = {};      // for each of the last symbols: how steady it was, 1 at best and about 0 for noise
+  struct Codes { bool start[4096] = {}; short letter[4096]; Codes() { std::fill(letter, letter + 4096, short(-1)); for (int c = 0; c < 256; c++) { unsigned v = 0; for (const char* b = psk_varicode_encode((unsigned char)c); *b; b++) { v = v << 1 | unsigned(*b == '1'); if (v < 4096) start[v] = true; } if (v < 4096) letter[v] = short(c); } } };
+  static const Codes& codes() { static const Codes c; return c; }
+  // What a letter costs on top of its length, which already favours common ones.
+  double rare(unsigned char last, unsigned char c) const {
+    if (c >= 128) return 5; if (c < 32) return c == '\n' || c == '\r' ? 1 : 1e9; if (c == 127) return 1e9;
+    double x = isalnum(c) || strchr(" .,?/-", c) ? 0 : strchr("'!:;()\"+=&@#", c) ? 1 : 3;
+    if (islower(last) && (isupper(c) || isdigit(c))) x += 1.5;
+    return x * prior;
+  }
+  void follow(C z) {
+    // A strong signal shows its phase well enough to follow it quickly; in a weak one that would only follow the noise.
+    power += (std::norm(z) - power) * .03; double k = drift * std::max(0.0, power / noise - 1), follows = std::max(slowest, (std::sqrt(k * k + 4 * k) - k) / 2);
+    std::vector<Reading> next; next.reserve(readings.size() * 2);
+    for (const Reading& h : readings) for (int bit = 0; bit < 2; bit++) {
+      C want = bit ? h.ref : -h.ref; double miss = std::norm(z - want) / noise; double cost = h.cost + miss; unsigned code = h.code << 1 | unsigned(bit); bool junk = h.junk; unsigned char last = h.last, letter = 0;
+      if (!h.code && !bit) code = 0;                                       // between letters
+      else if ((code & 3) == 0) {
+        int c = junk || (code >> 2) >= 4096 ? -1 : codes().letter[code >> 2];
+        if (!junk) { if (c < 0) continue; double x = rare(last, (unsigned char)c); if (x > 1e6) continue; cost += x; last = letter = (unsigned char)c; }
+        code = 0; junk = false;
+      } else if (!junk) { unsigned body = bit ? code : code >> 1; if (body >= 4096 || !codes().start[body]) { junk = true; cost += 8; } }
+      if (junk) code = code & 3 ? 1u << 13 | (code & 3) : code;
+      Reading n; n.cost = cost; n.ref = want + follows * (z - want); n.code = code; n.from = h.code ? h.from : symbols; n.last = last; n.junk = junk; n.text = h.text; if (letter) n.text.push_back({letter, n.from, symbols});
+      next.push_back(std::move(n));
+    }
+    std::sort(next.begin(), next.end(), [](const Reading& a, const Reading& b) { return a.cost < b.cost; });
+    std::vector<Reading> kept;
+    for (Reading& n : next) {
+      bool same = false; for (const Reading& k : kept) if (k.code == n.code && k.last == n.last && k.junk == n.junk && k.from == n.from) { same = true; break; }
+      if (!same) kept.push_back(std::move(n)); if (kept.size() >= size_t(breadth)) break;
+    }
+    if (kept.empty()) kept.push_back(Reading());
+    double low = kept[0].cost, was = 1e300; for (const Reading& h : readings) was = std::min(was, h.cost);
+    noise = std::max(1e-30, noise + (std::min(low - was, 8.0) * noise - noise) * .03); for (Reading& k : kept) k.cost -= low;
+    readings = std::move(kept);
+  }
+  double clear(const Letter& l) const { double s = 0, end = 0; long n = 0; for (long i = std::max(l.from, l.at - 200); i <= l.at; i++, n++) s += heard[i & 255].clear; for (long i = l.at - 3; i <= l.at; i++) end += heard[i & 255].clear / 4; return std::min(s / std::max(1L, n), end); }
+  // Accented letters arrive as UTF-8 from newer programs and as single Latin-1 codes from older ones.
+  void print(unsigned char c, std::string& out) {
+    if (accent) { int a = accent; accent = 0; if (c >= 128 && c < 192) { out += char(a); out += char(c); return; } out += char(195); out += char(a - 64); }
+    if (c == 194 || c == 195) accent = c; else if (c >= 160) { out += char(c < 192 ? 194 : 195); out += char(c < 192 ? c : c - 64); } else if (c < 128) out += char(c);
+  }
+  // The oldest letters of the likeliest reading are settled; readings that disagree with them are dropped.
+  void settle(std::string& out) {
+    while (!readings[0].text.empty() && symbols - readings[0].text[0].at > kHold) {
+      Letter l = readings[0].text[0]; if (heard[l.at & 255].open) print(l.c, out);
+      std::vector<Reading> kept; for (Reading& h : readings) if (!h.text.empty() && h.text[0].at == l.at && h.text[0].c == l.c) { h.text.erase(h.text.begin()); kept.push_back(std::move(h)); }
+      readings = std::move(kept);
+    }
+  }
+  void finish(std::string& out, bool all) {
+    // Of the last ones, those up to two unclear ones in a row: a single doubtful letter among clear ones belongs to the message.
+    const std::vector<Letter>& t = readings[0].text; size_t end = all ? t.size() : 0;
+    for (size_t i = 0; !all && i < t.size() && i < end + 2; i++) if (clear(t[i]) > keepAt) end = i + 1;
+    for (size_t i = 0; i < end; i++) if (heard[t[i].at & 255].open) print(t[i].c, out);
+    Reading r = std::move(readings[0]); r.text.clear(); r.cost = 0; readings.clear(); readings.push_back(std::move(r));
+  }
   static constexpr int kSteps = 16;      // receiver samples per symbol after decimation
   const int symlen, dec;
   const double centre;
@@ -164,11 +225,10 @@ class PskModem : public Modem {
   void symbol(C z, std::string& out) {
     C diff = z * std::conj(prev); prev = z;
     double mag = std::abs(diff);
-    if (mag < 1e-30) return;
     bool bit = diff.real() > 0;                        // steady phase = 1, reversal = 0
     // Squaring removes the data, leaving twice the tuning error as an angle. Its averaged length is
     // near 1 for a clean signal and near 0 for noise, however far off tune we are.
-    C u = diff / mag; avg += (u * u - avg) / 32.0;
+    C u = mag > 1e-30 ? diff / mag : 0; avg += (u * u - avg) / 32.0;
     quality = std::abs(avg);
     if (quality > 0.3) {
       double step = std::arg(avg) / 2 / 16;            // correct 1/16 of the error per symbol
@@ -177,23 +237,23 @@ class PskModem : public Modem {
     }
     if (std::fabs(freq - centre) > kPull + 2) { freq = centre; avg = 0; }
     // `quality` takes about 30 symbols to notice that a signal has gone, so letters wait that long
-    // (under a second) and the ones made of noise are dropped when it does.
+    // (just over a second) and the ones made of noise are dropped when it does.
     symbols++;
     // Some stations stop dead after their last letter, so when a signal goes, the letters that were clear are kept.
-    if (quality <= squelch) { while (!held.empty() && held.front().clear > keepAt) { out += held.front().c; held.pop_front(); } held.clear(); }
-    while (!held.empty() && symbols - held.front().at > kHold) { out += held.front().c; held.pop_front(); }
-    { double k = quality > 0 ? (u * u * std::conj(avg)).real() / quality : 0; steady += k; recent[bits++ & 3] = k; }
+    bool open = quality > (wasOpen ? closeAt : squelch); if (!open && wasOpen) finish(out, false); wasOpen = open;
+    heard[symbols & 255] = {quality > 0 ? (u * u * std::conj(avg)).real() / quality : 0, open};
+    follow(z); if (open) settle(out); else if (readings[0].text.size() > 8) finish(out, false);
     shreg = shreg << 1 | unsigned(bit);
     if ((shreg & 3) == 0) {
       int c = psk_varicode_decode(shreg >> 2);
       // Real text is made of valid letters, mostly common ones. Other signals make few, or endless short ones (t, e, space).
       if (shreg >> 2) proof = c <= 0 || c > 126 || quality <= squelch ? std::max(0.0, proof - .5) : std::min(3.0, proof + (strchr("te ", c) ? .02 : isalnum(c) || strchr(".,?/-\r\n", c) ? .17 : -.3));
-      if (c > 0 && quality > squelch && (c >= 32 || c == '\n' || c == '\r')) held.push_back({char(c), symbols, std::min(steady / bits, (recent[0] + recent[1] + recent[2] + recent[3]) / 4)});
-      shreg = 0; steady = 0; bits = 0;
+      shreg = 0;
     }
   }
  public:
-  double squelch = 0.4, searchAt = 40, keepAt = .6;
+  // Text starts when a signal is this steady, and carries on through a fade until it is less than closeAt.
+  double squelch = 0.4, searchAt = 40, keepAt = .6, drift = .3, slowest = .3, closeAt = .3, prior = 1; int breadth = 32; bool wasOpen = false;
   PskModem(double centre_, int rate = 1, double mfWidth = 1.25)
       : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_) {
     int n = 8 * dec + 1; double fc = 1.6 / symlen;     // anti-alias low-pass before decimation
@@ -245,7 +305,7 @@ class PskModem : public Modem {
   bool active() const override { return quality > squelch; }
   double tuned() const override { return freq; }
   double sure() const override { return quality > squelch ? proof : 0; }
-  std::string flush() override { std::string s; for (auto& h : held) s += h.c; held.clear(); return s; }
+  std::string flush() override { std::string s; if (wasOpen) finish(s, true); return s; }
 };
 
 inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) {

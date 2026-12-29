@@ -1,5 +1,5 @@
 // Turns the stream of decoded text into saved messages, and holds what the chat screens show.
-import { piece, repeats, turns, whose } from './calls.js';
+import { piece, readable, repeats, turns, whose } from './calls.js';
 import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
 
@@ -82,7 +82,7 @@ export function received(text, nowActive) {
   if (active && !nowActive) idleSince = now;
   const flipped = active !== nowActive; active = nowActive;
   if (live && now - lastText > MODES[mode].quiet * 1000) finish();
-  text = text.replace(/\r\n?/g, '\n');
+  text = readable(text.replace(/\r\n?/g, '\n'));
   if (!live) text = text.trimStart();
   if (!text) { if (flipped) show(); return; }
   lastText = now;

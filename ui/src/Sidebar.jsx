@@ -1,6 +1,7 @@
 import { ActionIcon, Badge, Button, Group, ScrollArea, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { ChatMenu, newChat } from './ChatMenu.jsx';
+import { readable } from './calls.js';
 import { ALL, HEARD, chat, open, search } from './messages.js';
 import { rx } from './receiver.js';
 import { listenIn, openChat, respond } from './respond.js';
@@ -44,7 +45,7 @@ export function Sidebar() {
           {shown.map(c => { const w = c.t && when(c.t); return <div className="chat" key={c.call}>
             <UnstyledButton className="row" aria-current={view === c.call} onClick={() => open(c.call)}>
               <Group justify="space-between" gap="xs" wrap="nowrap"><Group gap="xs" wrap="nowrap"><Text size="sm" fw={600} className="name" truncate>{c.call}</Text>{c.unread ? <Badge size="sm" circle={c.unread < 10} aria-label={`${c.unread} new`}>{c.unread}</Badge> : null}</Group><Text size="xs" c="dimmed" className="num">{w ? (w.day === 'Today' ? w.time : w.day) : ''}</Text></Group>
-              <Text size="xs" c="dimmed" truncate>{c.text ? (c.me ? 'You: ' : '') + c.text.replace(/\s+/g, ' ') : 'No messages yet'}</Text></UnstyledButton><ChatMenu call={c.call} className="more" /></div>; })}
+              <Text size="xs" c="dimmed" truncate>{c.text ? (c.me ? 'You: ' : '') + readable(c.text.replace(/\s+/g, ' ')) : 'No messages yet'}</Text></UnstyledButton><ChatMenu call={c.call} className="more" /></div>; })}
           {!shown.length && <Text size="sm" c="dimmed" px="xs">{words.trim() ? 'No chats match that search.' : 'Respond to a station above, or add one with +. Only stations you choose appear here.'}</Text>}</div>
         </ScrollArea>
       </section></nav>);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
+import { readable, activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -75,3 +75,4 @@ test('what a signal is doing', () => {
   assert.equal(a('K1ABC K1ABC de W4XAB W4XAB k'), 'you W4XAB '); assert.equal(a('W4XAB de N0CALL hello k'), 'talk N0CALL W4XAB'); assert.equal(a('CQ CQ de W4XAB k W4XAB de N0CALL hi'), 'talk N0CALL W4XAB');
   assert.equal(a('W4XAB de K1ABC hi'), 'me K1ABC W4XAB'); assert.equal(a('de W4XAB hi N0CALL'), 'talk W4XAB '); assert.equal(a('just some words'), 'unknown  '); assert.equal(addressed('W4XAB W4XAB de N0CALL hi'), 'W4XAB');
 });
+test('codes that are no letter are not shown', () => assert.equal(readable('aybe \ufffd\ufffdcan c\n WB7\u0010nK Gr\u00fc\u00dfe'), 'aybe can c\n WB7nK Gr\u00fc\u00dfe'));

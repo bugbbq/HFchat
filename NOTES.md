@@ -78,6 +78,9 @@ Every transmission has a stop control and a time limit. Test receive first, then
     stand-ins, not the real programs.
   - The data folder moved from `ragchew` to `hfchat` (`app/main.js`). The page's inner address is still app://ragchew, or settings would be lost.
 
+- 0.8.1: the PSK reader follows several readings at once (`follow` in `engine/modem.h`; numbers in `engine/RESULTS.md`), after the operator sent a
+  screenshot of a fading 20m contact full of errors. Offered, not built: fading out doubtful letters, a squelch control, suggesting Olivia.
+
 ## Next
 1. First JTTY contact on the air.
 2. A Windows installer. RTTY and THOR. PSKReporter spots, off unless turned on.
