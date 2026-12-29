@@ -2,10 +2,11 @@ import { Alert, Anchor, Badge, Button, Group, Progress, Select, Text } from '@ma
 import { IconAlertTriangle, IconTarget } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
 import { BandMenu } from './App.jsx';
-import { chat } from './messages.js';
+import { chat, follow } from './messages.js';
 import { MODES, callingHz, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { SPAN, goTo, paint, pick, pickAt, rx, select } from './receiver.js';
+import { tx } from './transmit.js';
 import { settings, useLook, useStore } from './store.js';
 
 const pct = hz => `${hz / SPAN * 100}%`;
@@ -17,13 +18,13 @@ function rows(signals) {
 function Labels() {
   const signals = useStore(rx, s => s.signals), mine = useStore(settings, s => s.call), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
   return rows(signals).map(s => (
-    <button key={s.id} type="button" className="sig" data-on={s.on} data-tuned={s.mode === mode && Math.abs(s.hz - hz) < 20} style={{ left: pct(s.hz), top: 26 + s.row * 28 }}
+    <button key={s.id} type="button" className="sig" data-on={s.on} data-tuned={s.mode === mode && Math.abs(s.hz - hz) < 20} style={{ left: `clamp(70px, ${pct(s.hz)}, calc(100% - 70px))`, top: 26 + s.row * 28 }}
       onClick={e => { e.stopPropagation(); pick(s); }} aria-label={`${s.call ?? 'Unknown station'}, ${s.mode}, ${s.hz} hertz${s.on ? '' : ', stopped'}`}>
       <b>{s.call === mine && mine ? 'You' : s.call ?? '?'}</b> {s.mode}</button>));
 }
 export function Receiver({ openSettings }) {
   const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
-  const { note, warn, checking, rig, level, hidden, snr, last } = useStore(rx, s => s), active = useStore(chat, s => s.active);
+  const { note, warn, checking, rig, level, hidden, snr, last } = useStore(rx, s => s), active = useStore(chat, s => s.active), sending = useStore(tx, s => s.phase !== 'idle');
   const dark = useLook() === 'dark'; useEffect(() => paint(canvas.current, dark), [dark]);
   const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null, on = rig.status === 'connected', away = meet && Math.abs(rig.freq - meet) > 500;
   const keys = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d && e.target === e.currentTarget) { e.preventDefault(); select(mode, hz + d); } };
@@ -34,17 +35,17 @@ export function Receiver({ openSettings }) {
           <div><Text fw={600} size={on ? 'lg' : 'sm'} lh={1.3} className="num">{on ? `${(rig.freq / 1e6).toFixed(6)} MHz` : 'No radio connection'}</Text>
             <Text size="xs" c="dimmed" lh={1.3}>{!on ? rig.message : [rig.band ? '' : 'Outside the ham bands', rig.mode, /LSB/.test(rig.mode ?? '') ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ')}</Text></div></Group>
         <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} component="label" htmlFor="mode">Mode</Text>
-          <Select id="mode" size="sm" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => select(m, hz)} />
+          <Select id="mode" size="sm" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => { select(m, hz); follow({ mode: m, hz }); }} />
           {meet && (away ? <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {mode} spot, {mhz(meet)}</Button> : <Text size="sm" c="dimmed">On the {mode} spot</Text>)}</Group>
-        <Badge variant="light" tt="none" color={active || checking ? 'blue' : 'gray'}>{checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
+        <Badge variant="light" tt="none" color={sending ? 'red' : active || checking ? 'blue' : 'gray'}>{sending ? 'Sending' : checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
         <div className="snr" title="Signal-to-noise ratio, with the noise taken in 2500 Hz, as in WSJT-X"><Text size="xs" c="dimmed" lh={1.3}>{snr === null && last !== null ? 'Last signal' : 'Signal'}</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">{last === null ? 'None yet' : `${last} dB SNR`}</Text></div>
-        <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : note}</Text>
-        <Progress value={level * 100} w={96} size="sm" aria-label="Sound from the radio" />
+        <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : sending ? 'Not listening while you send' : note}</Text>
+        <Progress value={sending ? 0 : level * 100} w={96} size="sm" aria-label="Sound from the radio" />
       </Group>
       {warn && <Alert color="red" icon={<IconAlertTriangle size={18} />} py="xs" radius={0}><Group justify="space-between"><Text size="sm">{note}</Text><Anchor component="button" size="sm" c="inherit" td="underline" onClick={openSettings}>Sound settings</Anchor></Group></Alert>}
       <div className="water"><div className="fall" role="slider" tabIndex={0} aria-label="Signal to decode, in hertz" aria-valuemin={100} aria-valuemax={2900} aria-valuenow={hz} onKeyDown={keys}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); pickAt((e.clientX - r.left) / r.width * SPAN); }}>
-        <canvas ref={canvas} width={1024} height={160} />
+        <canvas ref={canvas} width={1024} height={160} data-held={sending || undefined} />
         {[500, 1000, 1500, 2000, 2500].map(f => <span key={f} className="hz" style={{ left: pct(f) }}>{f}</span>)}
         <div className="cursor" style={{ left: pct(hz - width / 2), width: pct(width) }} />
       </div><Labels /></div>

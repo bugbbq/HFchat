@@ -1,6 +1,6 @@
 // Turns the stream of decoded text into saved messages, and holds what the chat screens show.
-import { piece, repeats, spans, whose } from './calls.js';
-import { clean, cut } from './copy.js';
+import { alike, piece, repeats, spans, whose } from './calls.js';
+import { clean, cut, noise, trimEnd } from './copy.js';
 import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
 
@@ -19,7 +19,17 @@ function company(m) {
   const talk = here(working), partner = here(lastCall) ?? talk;
   return { partner, talking: !!partner && partner === talk };
 }
-const sort = (m, final) => { const w = whose(m.text, { mine: settings.get().call || null, known: chat.get().chats.map(c => c.call), final, ...company(m) }); m.call = w.call; m.me = w.me; m.guess = w.guess; };
+const sort = (m, final) => {
+  // Noise belongs to nobody. It stays out of the chats, but History keeps it.
+  m.noise = noise(m); if (m.noise) return Object.assign(m, { call: null, me: false, guess: null });
+  const w = whose(m.text, { mine: settings.get().call || null, known: chat.get().chats.map(c => c.call), final, ...company(m) }); m.call = w.call; m.me = w.me; m.guess = w.guess;
+};
+/** The station the operator is in a contact with on this signal, if there is one. */
+export const partnerAt = at => { const c = company({ ...where(), ...at }); return c.talking ? c.partner : null; };
+/** Is this callsign that station's, perhaps misread? */
+export const isPartner = (call, partner) => !call || call === partner || alike(call, partner);
+/** The operator moved the open chat to another mode or spot: go on with the same station there. */
+export function follow(to) { const w = working; if (w && chat.get().view === w.call && performance.now() - w.at < RECENT) { carry(w.call, to); if (lastCall !== w) lastCall = { ...w }; } }
 
 function store(m) {
   if (m.practice) return Promise.resolve();
@@ -53,7 +63,7 @@ export async function finish() {
   ends = ends.filter(e => !near(e, m) && fresh(e));
   const before = lastCall && near(lastCall, m) && lastCall.freq === m.freq && fresh(lastCall) ? lastCall.call : null;
   ends.push({ mode: m.mode, hz: m.hz, at: lastText });
-  const parts = spans(m.text).map(([at, end], i) => ({ ...m, id: i ? crypto.randomUUID() : m.id, t: m.t + i, ...cut(m, at, end) })), practice = [];
+  const parts = spans(m.text).map(([at, end], i) => ({ ...m, id: i ? crypto.randomUUID() : m.id, t: m.t + i, ...trimEnd(cut(m, at, end)) })), practice = [];
   for (const p of parts) {
     sort(p, true);
     if (!p.call && !p.me && p.text.replace(/\s/g, '').length < 3) { if (!p.practice) await ask('remove', p.id); continue; }   // a click, not a message
@@ -103,7 +113,7 @@ export async function sent(m) {
 setInterval(() => {
   if (!live) return;
   const now = performance.now(), m = MODES[live.mode];
-  if ((!active && now - Math.max(idleSince, lastText) > (m.slow ? 500 : 2000)) || now - lastText > m.quiet * 1000) finish();
+  if ((!active && now - Math.max(idleSince, lastText) > (live.noise ? .5 : m.gap ?? 2) * 1000) || now - lastText > m.quiet * 1000) finish();
 }, 250);
 
 /** The operator picked another signal. Returns how many seconds of past sound to replay, so nothing is saved twice. */

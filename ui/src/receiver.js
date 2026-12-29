@@ -12,7 +12,7 @@ const note = (text, warn = false) => { const s = rx.get(); if (s.note !== text |
 
 // ---- Decoders: one follows the tuned signal, the other watches the whole band.
 const decoder = new Worker('./decoder.js', { type: 'module' }), scanner = new Worker('./scanner.js', { type: 'module' });
-let session = 0, run = 0, asked = 0, zeroSince = 0, loudUntil = 0, listening = '', signals = new Map(); const answers = new Map();
+let deafSince = 0, session = 0, run = 0, asked = 0, zeroSince = 0, loudUntil = 0, listening = '', signals = new Map(); const answers = new Map();
 const ready = [decoder, scanner].map(w => new Promise(done => w.addEventListener('message', e => { if (e.data.ready) done(); })));
 for (const w of [decoder, scanner]) w.onerror = () => note("The decoder couldn't start. Please close HFchat and open it again.", true);
 decoder.addEventListener('message', ({ data }) => {
@@ -41,10 +41,14 @@ scanner.addEventListener('message', ({ data }) => {
   }
   publish();
 });
-const KEEP = { you: 600, cq: 180 };                            // seconds a signal stays listed after it stops
+const KEEP = { you: 600, with: 600, cq: 180 }, TOP = 3100;                            // seconds a signal stays listed after it stops
 const publish = () => {
-  for (const [id, s] of signals) if (Date.now() - s.last > (KEEP[s.kind] ?? 90) * 1000) signals.delete(id);
-  rx.set({ signals: [...signals.values()].sort((a, b) => a.hz - b.hz) });
+  if (deafSince) return;                                       // nothing can be heard while sending, so nothing has gone
+  const list = [...signals.values()].map(s => {
+    // The station in the operator's own contact stays that, also when its callsign is missing or misread for a while.
+    const p = s.kind === 'me' ? null : messages.partnerAt(s); return p && s.kind !== 'cq' && messages.isPartner(s.call, p) ? { ...s, call: p, kind: 'with', other: null } : s;
+  }).filter(s => { const keep = Date.now() - s.last <= (KEEP[s.kind] ?? 90) * 1000; if (!keep) signals.delete(s.id); return keep && s.hz + MODES[s.mode].width / 2 < TOP; });    // the radio passes nothing above that
+  rx.set({ signals: list.sort((a, b) => a.hz - b.hz) });
 };
 setInterval(publish, 5000);
 function rescan() { run++; signals = new Map(); scanner.postMessage({ restart: run }); publish(); }
@@ -69,16 +73,17 @@ export async function pickAt(hz) {
   const s = signals.size && [...signals.values()].filter(s => Math.abs(s.hz - hz) < Math.max(20, MODES[s.mode].width / 2)).sort((a, b) => Math.abs(a.hz - hz) - Math.abs(b.hz - hz))[0];
   if (s) return pick(s);
   const id = ++asked, { mode } = settings.get();
-  select(mode, snap(hz, mode)); rx.set({ checking: true });
+  select(mode, snap(hz, mode)); messages.follow({ mode, hz: settings.get().hz }); rx.set({ checking: true });
   const got = await new Promise(done => { answers.set(id, done); scanner.postMessage({ ask: id, identify: hz }); });
   if (id !== asked) return;
   rx.set({ checking: false });
-  if (got.mode && (modeName(got.mode) !== mode || Math.abs(got.hz - settings.get().hz) > 6)) select(modeName(got.mode), got.hz);
+  if (got.mode && (modeName(got.mode) !== mode || Math.abs(got.hz - settings.get().hz) > 6)) { select(modeName(got.mode), got.hz); messages.follow({ mode: modeName(got.mode), hz: settings.get().hz }); }
 }
 
 /** While sending, stop reading: the radio's monitor would play HFchat's own signal back to it. */
 export function deafen(on) {
-  if (on) messages.finish();
+  if (on) { messages.finish(); deafSince = Date.now(); }
+  else if (deafSince) { for (const s of signals.values()) s.last += Date.now() - deafSince; deafSince = 0; }
   decoder.postMessage({ deaf: on, forget: true }); scanner.postMessage({ deaf: on });
   if (!on) { zeroSince = performance.now(); messages.forget(); tune(); }
 }
@@ -158,7 +163,7 @@ export function paint(cv, dark) {
   const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, 1);
   g.fillStyle = dark ? '#141414' : '#f1f3f5'; g.fillRect(0, 0, W, cv.height);
   const timer = setInterval(() => {
-    if (!node || !analyser) return;
+    if (!node || !analyser || deafSince) return;               // while sending, the radio gives no picture of the band
     db ??= new Float32Array(analyser.frequencyBinCount); analyser.getFloatFrequencyData(db);
     if (!Number.isFinite(db[200])) return;
     const mid = Float32Array.from(db.subarray(100, 950)).sort()[425];
@@ -195,7 +200,8 @@ messages.setWhere(() => { const p = !!PRACTICE[rx.get().source], { freq, band } 
 export async function goTo(mode, band) {
   const freq = callingHz(mode, band); if (!freq) throw new Error(`There's no usual ${mode} frequency on ${band}`);
   rx.set({ tuning: true });
-  try { await ask('tune', freq, 'PKTUSB'); select(mode, 1500); } finally { rx.set({ tuning: false }); }
+  const from = rx.get().rig.freq;
+  try { await ask('tune', freq, 'PKTUSB'); select(mode, 1500); if (Math.abs(freq - from) < 20000) messages.follow({ mode, hz: 1500, freq }); } finally { rx.set({ tuning: false }); }
 }
 
 export async function start() {

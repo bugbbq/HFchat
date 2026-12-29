@@ -32,3 +32,15 @@ export function doubtful(messages) {
   let marks = ''; for (const m of messages) if (!m.me && m.doubt?.length === m.text.length) for (let i = 0; i < m.text.length; i++) if (m.text[i].trim()) marks += m.doubt[i];
   marks = marks.slice(-RECENT); return marks.length < ENOUGH ? null : (marks.split('?').length - 1) / marks.length;
 }
+/** Is this only noise the decoder made letters of: a bit or two, or a short piece that is nearly all doubtful? */
+export function noise({ text, doubt }) {
+  const at = [...text].flatMap((c, i) => (c.trim() ? [i] : [])); if (at.filter(i => /[a-z0-9]/i.test(text[i])).length < 2) return true;
+  return doubt?.length === text.length && at.length <= 24 && at.filter(i => doubt[i] === '?').length >= at.length * .7;
+}
+/** Without the noise that was read after the sign that a message is over: "de W4XAB kP_<v/8" ends at the k. */
+export function trimEnd({ text, doubt }) {
+  if (doubt?.length !== text.length) return { text, doubt };
+  let end = text.length; while (end && (doubt[end - 1] === '?' || !text[end - 1].trim())) end--;
+  const tail = text.slice(end).replace(/\s/g, '');
+  return tail.length >= 3 && /(^|\s)(k|kn|sk|bk)$/i.test(text.slice(0, end)) ? { text: text.slice(0, end), doubt: doubt.slice(0, end) } : { text, doubt };
+}

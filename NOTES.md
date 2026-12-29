@@ -89,6 +89,9 @@ Every transmission has a stop control and a time limit. Test receive first, then
   they are detached, so both helper programs are. When HFchat goes away, `serve.js` checks that the radio is on receive before it ends
   `rigctld`. Tested by killing HFchat while sending, on Linux and with the Windows build under Wine. `rigctld` stays up when the serial
   port can't be opened, and tries again when asked something.
+  From a screen recording of a real contact: a long message was lost from its chat because the operator's callsign in it was misread (`whose`
+  in `ui/src/calls.js`); short bursts of noise (`noise` in `ui/src/copy.js`) go to History only; a weak Olivia signal has 6 seconds to come
+  back before its message ends; the station in the open chat stays "In your chat" when it can't be identified, and follows a change of mode.
 
 ## Next
 1. First JTTY contact on the air.

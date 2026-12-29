@@ -9,7 +9,7 @@ import { LogContact } from './LogContact.jsx';
 import { TxButton } from './TxButton.jsx';
 import { ListenTools, ToolsButton } from './Tools.jsx';
 import { addressed, baseCall, readable } from './calls.js';
-import { runs } from './copy.js';
+import { noise, runs } from './copy.js';
 import { ALL, HEARD, chat, clearUnsorted, discard, move, spot } from './messages.js';
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
@@ -63,8 +63,8 @@ export function Thread({ openSettings }) {
   const mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz), mine = useStore(settings, s => s.call), [sure, ask] = useState(false), [logging, log] = useState(null), [writing, write] = useState(false), box = useRef(), stuck = useRef(true);
   const all = view === ALL, tap = view === HEARD, here = { mode, hz, freq: playing ? null : freq, practice: playing };
   // In a chat, text whose sender isn't clear yet shows at the end, so nothing is missed.
-  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
-  const saved = (all ? every : tap ? spot(every, here) : thread).filter(m => m.id !== live?.id), shown = extra ? [...saved, extra] : saved, groups = sessions(shown);
+  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) && (all || !live.noise) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
+  const saved = (all ? every : tap ? spot(every, here) : thread).filter(m => m.id !== live?.id && (all || m.me || !noise(m))), shown = extra ? [...saved, extra] : saved, groups = sessions(shown);
   // Whoever is heard first goes on the left, whoever answers on the right.
   const sides = tap ? [...new Set(shown.filter(m => m.call && !m.me).map(m => m.call))] : [], recent = [...new Set(shown.filter(m => m.call && !m.me && m.t > Date.now() - 600000).map(m => m.call))].slice(-2);
   const bottom = () => { if (stuck.current && box.current) box.current.scrollTop = box.current.scrollHeight; };

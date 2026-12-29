@@ -71,9 +71,11 @@ export function spans(text) {
 export function whose(text, { mine = null, known = [], final = true, partner = null, talking = false } = {}) {
   let all = signed(text, final); const votes = new Map();
   if (!all.length) {
-    const seen = (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).map(baseCall).filter(c => c !== mine);
-    // In a contact, unsigned text on the same frequency is the rest of what they were saying, unless it names someone else.
-    if (partner && talking && seen.every(c => c === partner || alike(c, partner))) return { call: partner, me: false, guess: null };
+    const seen = (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).map(baseCall).filter(c => c !== mine && !(mine && alike(c, mine)));       // their own call, misread, is still theirs
+    // In a contact, unsigned text on the same frequency is the rest of what they were saying, unless it is short and names
+    // someone else, or keeps naming them. A callsign or two in a long message is only being talked about, or misread.
+    const others = partner ? seen.filter(c => c !== partner && !alike(c, partner)) : seen, called = others.some((c, i) => others.indexOf(c) !== i);
+    if (partner && talking && (!others.length || (text.trim().length > 60 && !called))) return { call: partner, me: false, guess: null };
     return { call: null, me: false, guess: seen.at(-1) ?? null };
   }
   // A callsign cut short is the longer one it is part of, if that is signed here too. One read just once, and nearly that of

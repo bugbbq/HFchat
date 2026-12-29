@@ -9,19 +9,20 @@ import { listenIn, openChat, respond } from './respond.js';
 import { when } from './sessions.js';
 import { settings, useStore } from './store.js';
 
-const GROUPS = [['you', 'Calling you'], ['cq', 'Calling CQ'], ['talk', 'In conversation'], ['unknown', 'Not identified yet']];
+const GROUPS = [['with', 'In your chat'], ['you', 'Calling you'], ['cq', 'Calling CQ'], ['talk', 'In conversation'], ['unknown', 'Not identified yet']];
 const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'Just ended' : `Ended ${Math.floor(s / 60)} min ago`; };
 /** One station, or two in conversation, found on the band: who, where, and what the operator can do about it. */
 function Station({ s, tuned, practice }) {
+  const open = useStore(chat, c => c.view === s.call);
   const emoji = useStore(chat, c => c.chats.find(x => x.call === s.call)?.emoji);
   const who = s.kind === 'me' ? 'You' : s.call ?? 'Unknown station';
   return (
     <li className="station" data-kind={s.kind} data-tuned={tuned || undefined}>
       <Group justify="space-between" gap="xs" wrap="nowrap"><Text size="sm" fw={600} truncate>{emoji && `${emoji} `}{s.kind === 'talk' && s.other ? <>{who} <Text span inherit fw={400} c="dimmed">with</Text> {s.other}</> : who}</Text><Text size="xs" c="dimmed" className="num">{s.on ? `${s.mode} · ${s.hz}` : ago(s.last)}</Text></Group>
       <Group gap={6} mt={6} wrap="nowrap">
-        {s.kind === 'you' && <Button size="compact-xs" aria-label={`Open chat with ${s.call}`} disabled={practice} onClick={() => openChat(s)}>Open chat</Button>}
+        {(s.kind === 'you' || s.kind === 'with') && !open && <Button size="compact-xs" aria-label={`Open chat with ${s.call}`} disabled={practice} onClick={() => openChat(s)}>Open chat</Button>}
         {s.kind === 'cq' && <TxButton from={`respond ${s.call}`} size="compact-xs" aria-label={`Respond to ${s.call}`} disabled={practice} title={practice ? 'Not with a practice recording' : `Calls ${s.call} and opens a chat`} onClick={() => respond(s)}>Respond</TxButton>}
-        <Button size="compact-xs" variant="default" aria-label={`${tuned ? 'Listening' : 'Listen in'}, ${who} at ${s.hz} hertz`} aria-pressed={tuned} onClick={() => listenIn(s)}>{tuned ? 'Listening' : 'Listen in'}</Button></Group>
+        {s.kind !== 'with' && <Button size="compact-xs" variant="default" aria-label={`${tuned ? 'Listening' : 'Listen in'}, ${who} at ${s.hz} hertz`} aria-pressed={tuned} onClick={() => listenIn(s)}>{tuned ? 'Listening' : 'Listen in'}</Button>}</Group>
     </li>);
 }
 function Heard() {

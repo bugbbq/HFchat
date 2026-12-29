@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spans, turns } from './calls.js';
-import { clean, cut, doubtful, runs } from './copy.js';
+import { clean, cut, doubtful, noise, runs, trimEnd } from './copy.js';
 
 test('marks stay with their letters when text is cleaned', () => {
   assert.deepEqual(clean('a\r\nb\ufffdc\rd', '.??..???'.slice(0, 8)), ['a\nbc\nd', '.?.???']);
@@ -22,4 +22,15 @@ test('how poor the copy is', () => {
   const m = (n, bad, me = false) => ({ me, text: 'x'.repeat(n), doubt: '?'.repeat(bad) + '.'.repeat(n - bad) });
   assert.equal(doubtful([m(50, 25)]), null); assert.equal(doubtful([m(100, 20)]), .2); assert.equal(doubtful([m(100, 100), m(200, 0)]), 0, 'only the latest counts');
   assert.equal(doubtful([m(100, 0), m(100, 100, true)]), 0, 'not what the operator sent'); assert.equal(doubtful([{ text: 'x'.repeat(99), doubt: null }]), null);
+});
+test('noise is told from short messages', () => {                        // the pieces are from a real contact
+  const all = t => ({ text: t, doubt: '?'.repeat(t.length) }), sure = t => ({ text: t, doubt: '.'.repeat(t.length) });
+  for (const t of ['ett', 'iw', 'q_pY', 'e&&', '8kK', '"itQ9qA|', 'mD,(<Wty(c,qzVv', 'hOF\np`kS(pM_']) assert.ok(noise(all(t)), t);
+  for (const t of ['-', ')r', ' ', 'e']) assert.ok(noise(sure(t)), t);
+  for (const t of ['AI4', 'OK', '73', 'de N0TU N0TU k', 'no marks']) assert.ok(!noise(sure(t)) && !noise({ text: t, doubt: null }), t);
+  assert.ok(!noise(all('a long message that is hard to read all the way through')));
+});
+test('noise after the end of a message is cut off, and nothing else', () => {
+  const text = 'de N0TU N0TU kP_<v/8aw]', doubt = '.'.repeat(14) + '?'.repeat(9); assert.deepEqual(trimEnd({ text, doubt }), { text: 'de N0TU N0TU k', doubt: '.'.repeat(14) });
+  const open = { text: 'the park was xq9z~', doubt: '.............?????' }; assert.deepEqual(trimEnd(open), open); assert.deepEqual(trimEnd({ text: 'x k', doubt: null }), { text: 'x k', doubt: null });
 });

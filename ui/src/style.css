@@ -8,6 +8,7 @@ html,body,#root{height:100%}body{overflow:hidden}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .rx{border-bottom:var(--line);background:var(--pane)}
 .water{position:relative}.fall{position:relative;height:160px;background:var(--fall);border-top:var(--line);cursor:crosshair;overflow:hidden}.fall canvas{width:100%;height:100%;display:block}
+.fall canvas[data-held]{opacity:.45}
 .fall:focus-visible,.log:focus-visible{outline:2px solid var(--mantine-primary-color-filled);outline-offset:-2px}
 .hz{position:absolute;top:4px;transform:translateX(-50%);font-size:var(--mantine-font-size-xs);line-height:1.2;color:var(--mantine-color-dimmed);background:var(--fall);padding:0 4px;border-radius:var(--mantine-radius-xs);pointer-events:none}
 .cursor{position:absolute;top:0;bottom:0;border:solid var(--mantine-primary-color-filled);border-width:0 2px;background:color-mix(in srgb,var(--mantine-primary-color-filled) 15%,transparent);pointer-events:none}
@@ -20,7 +21,7 @@ nav{background:var(--pane);display:flex;flex-direction:column;min-height:0;borde
 .heard{flex:none;border-bottom:var(--line);padding:var(--mantine-spacing-md) 0}.chats{flex:1;min-height:0;display:flex;flex-direction:column;padding-top:var(--mantine-spacing-md)}
 .head{padding:0 var(--mantine-spacing-md) var(--mantine-spacing-xs)}.list{padding:0 calc(var(--mantine-spacing-md) - var(--mantine-spacing-xs))}
 nav ul{list-style:none;margin:0;padding:0}.group{margin:0;padding:var(--mantine-spacing-xs) var(--mantine-spacing-xs) 4px}
-.station{padding:8px var(--mantine-spacing-xs);border-radius:var(--mantine-radius-sm);background:var(--card);border:var(--line);margin-bottom:6px}.station[data-tuned],.station[data-kind=you]{border-color:var(--mantine-primary-color-filled);box-shadow:inset 3px 0 var(--mantine-primary-color-filled)}
+.station{padding:8px var(--mantine-spacing-xs);border-radius:var(--mantine-radius-sm);background:var(--card);border:var(--line);margin-bottom:6px}.station[data-tuned],.station[data-kind=you],.station[data-kind=with]{border-color:var(--mantine-primary-color-filled);box-shadow:inset 3px 0 var(--mantine-primary-color-filled)}
 nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;width:100%}.chats .mantine-ScrollArea-root{min-height:0}
 .row{display:block;width:100%;padding:8px var(--mantine-spacing-xs);border-radius:var(--mantine-radius-sm)}.row:hover{background:var(--hover)}
 .row[aria-current=true]{background:var(--mantine-primary-color-light)}.row[aria-current=true] .name{color:var(--mantine-primary-color-light-color)}

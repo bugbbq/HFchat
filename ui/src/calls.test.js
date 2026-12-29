@@ -69,6 +69,12 @@ test('another station on the frequency is still another station', () => {
   assert.deepEqual(who('CQ de KD0W', { known: ['KD0WGB'] }), [null, false, 'KD0WGB']);
   assert.ok(piece('KD0W', 'KD0WGB') && !piece('KD0WGB', 'KD0W') && !alike('W4XAB', 'K1ABC'));
 });
+test('a long message with your callsign misread stays in the chat', () => {       // from a real contact, where it was lost
+  const on = { mine: 'AI4ZD', known: ['N0TU'], partner: 'N0TU', talking: true }, text = "Aps O f hiN0y.e\nolhK'r f/e. I drif ed away f{m PSK becaus eicro a-eet ancronoWe  trr Olivia 8/250 if you waPg Move up a li tle xom wrere we ar\nov ew\nbtu Am4ZD de\n0TU k";
+  assert.deepEqual(who(text, on), ['N0TU', false, null]); assert.equal(who('btu AM4ZD de', on)[0], 'N0TU');
+  assert.equal(who('I worked W1ABC in the contest yesterday and he was very loud here all evening long', on)[0], 'N0TU');
+  assert.equal(who('CQ W1ABC W1ABC the net starts here in five minutes, all stations are welcome to join us', on)[0] === 'N0TU', false);
+});
 test('what a signal is doing', () => {
   const a = t => Object.values(activity(t + ' ', 'K1ABC')).join(' ');
   assert.equal(a('CQ CQ de KD0WGB KD0WGB pse k'), 'cq KD0WGB '); assert.equal(a('CQ POTA CQ POTA de W4XAB k'), 'cq W4XAB '); assert.equal(a('CQ W4XAB CQ'), 'cq W4XAB ');
