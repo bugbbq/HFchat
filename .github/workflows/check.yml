@@ -1,0 +1,25 @@
+name: Check
+on: { push: { branches: [check-windows-port] } }
+jobs:
+  look:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with: { path: dist/cache, key: "hamlib-windows-x64-${{ hashFiles('app/hamlib.js') }}" }
+      - run: npm ci && node app/package.js win32 x64
+      - run: |
+          cat > look.mjs <<'X'
+          import { spawn } from 'node:child_process'; import { command } from './rig/hamlib.js';
+          for (const extra of [[], ['-vvvv']]) {
+            const args = [...command({ model: 1042, baud: 38400, port: 4777, link: 'serial', device: 'COM99' }), ...extra], t = Date.now(); console.log('RUN', args.join(' '));
+            const p = spawn('dist/HFchat-win32-x64/resources/hamlib/rigctld.exe', args); let n = 0;
+            for (const [k, s] of [['out', p.stdout], ['err', p.stderr]]) s.on('data', d => { if (n++ < 60) console.log(k, Date.now() - t, JSON.stringify(String(d))); });
+            p.on('exit', c => console.log('exit', c, Date.now() - t)); await new Promise(r => setTimeout(r, 45000)); p.kill('SIGKILL'); await new Promise(r => setTimeout(r, 1000));
+          }
+          process.exit(0);
+          X
+          node look.mjs
