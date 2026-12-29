@@ -38,6 +38,8 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - 2026-12-27: read a real fldigi signal from the FTdx10's own sound path (monitor), on Windows.
 
 - `engine/jtty.h`: our own JTTY receiver, written from the published protocol description. Reads WSJT-X's official sample recording.
+- `engine/build/stress SECONDS MODE...` reads clear signals with random timing, tuning and noise, many times over. Run it after any change to a
+  receiver: a mode should miss under 1 in 100. PSK31 misses the first letter more often when it is 3 or 4 Hz off tune.
 - `engine/scan.h`: finds every signal in the passband, names its mode and reads it, for the waterfall labels. `engine/build/scantest`
   and `jttytest` check both. Uses about 5% of one core.
 - `ui/`: the window (React and Mantine, built by Vite into `app/ui`). Only the picked signal is saved; labels and Heard are live only.

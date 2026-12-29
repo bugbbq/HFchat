@@ -8,5 +8,5 @@ if [ "$(uname)" = Darwin ]; then
   [ -f "$H/cmath" ] && STD="-nostdinc++ -isystem $H"
 fi
 V=vendor/fldigi
-for t in bench wavtool jttytest scantest; do c++ -std=c++17 -O2 -w $STD -I$V -I$V/mt63 $t.cpp $V/pskvaricode.cxx $V/mfskvaricode.cxx $V/thorvaricode.cxx $V/dominovar.cxx $V/mt63/dsp.cxx $V/mt63/mt63base.cxx -o build/$t & done
-for t in 1 2 3 4; do wait -n || exit 1; done
+for t in bench wavtool jttytest scantest stress; do c++ -std=c++17 -O2 -w $STD -I$V -I$V/mt63 $t.cpp $V/pskvaricode.cxx $V/mfskvaricode.cxx $V/thorvaricode.cxx $V/dominovar.cxx $V/mt63/dsp.cxx $V/mt63/mt63base.cxx -o build/$t & done
+for t in 1 2 3 4 5; do wait -n || exit 1; done

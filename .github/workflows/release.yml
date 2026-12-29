@@ -72,9 +72,9 @@ jobs:
       - name: Pack
         if: needs.version.outputs.fresh == 'true'
         run: |
-          mkdir -p dist/out && cd dist
+          mkdir -p dist/out && cd dist            # Windows holds on to the folder for a moment after the app has closed
           case "${{ matrix.platform }}" in
-            win32) mv HFchat-win32-x64 HFchat && 7z a -bso0 "out/$NAME.zip" HFchat ;;
+            win32) for i in 1 2 3 4 5 6 7 8 9 10; do mv HFchat-win32-x64 HFchat && break; sleep 3; done; [ -d HFchat ] || { tasklist; exit 1; }; 7z a -bso0 "out/$NAME.zip" HFchat ;;
             darwin) ditto -c -k --keepParent "HFchat-darwin-${{ matrix.arch }}/HFchat.app" "out/$NAME.zip" ;;
             *) (cd .. && node app/deb.js) && mv *.deb out/ && mv HFchat-linux-x64 HFchat && tar czf "out/$NAME.tar.gz" HFchat ;;
           esac

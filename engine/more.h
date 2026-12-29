@@ -111,7 +111,10 @@ class RttyModem : public Modem {
 // QPSK: like PSK, with four steps of phase in place of two. The extra ones carry a code that mends errors.
 class QpskModem : public Modem {
   using C = std::complex<double>; static constexpr int kSteps = 16; const int symlen, dec; const double centre; double freq, nco = 0; std::vector<double> lp, mf; std::vector<C> d1, d2; size_t p1 = 0, p2 = 0; int count = 0;
-  double sync[kSteps] = {}, clk = 0; C prev{1, 0}, drift = 0; double power = 0, quality = 0; Viterbi vit{kShort}; std::vector<Viterbi::Bit> got; unsigned shreg = 0; Gate gate; double proof = 0;
+  double sync[kSteps] = {}, clk = 0; C prev{1, 0}, drift = 0, lag = 0, last = 0; double power = 0, quality = 0; std::vector<Viterbi::Bit> got;
+  // A tuning error of a quarter of the signal's speed only turns every step by 90 degrees, which looks just as steady. So all
+  // four ways to turn it are read; the code shows which one is right, and the tuning is put right to match.
+  struct Line { Viterbi vit{kShort}; unsigned shreg = 0; Gate gate{96, 8}; double proof = 0, sense = 0; int run = 0; }; Line lines[4]; int turned = 0, best = 0, stay = 0;
   std::vector<C> fourth; size_t fourths = 0;
   static C fir(const std::vector<double>& h, std::vector<C>& d, size_t& p, C in, bool want) { d[p] = in; p = (p + 1) % d.size(); if (!want) return 0; C s = 0; size_t k = p; for (double c : h) { s += c * d[k]; if (++k == d.size()) k = 0; } return s; }
   void symbol(C z) {
@@ -119,15 +122,33 @@ class QpskModem : public Modem {
     // The fourth power takes away the data and leaves four times the tuning error.
     if (quality > .25) { double step = std::arg(drift) / 4 / 16; freq += step * kRate / (kTwoPi * symlen); drift *= std::polar(1.0, -4 * step); }
     if (std::fabs(freq - centre) > 20) { freq = centre; drift = 0; }
+    // The middle of the signal's power shows at once when the tuning is off by a whole quarter.
+    double quarter = kRate / symlen / 4.0, off = std::arg(lag) * kRate / dec / kTwoPi; if (quality > .45 && std::fabs(off) > .65 * quarter) turn(off > 0 ? 1 : -1);
     // Phase steps of 0, 90, 180 and 270 degrees carry the code's two bits as 2, 3, 0 and 1.
     d /= power + 1e-30; auto like = [&](int s) { C want = std::polar(1.0, kTwoPi / 4 * s); return (d * std::conj(want)).real(); };
     double of[4]; for (int code = 0; code < 4; code++) of[code] = like(code + 2);
-    float lo = float(std::max(of[1], of[3]) - std::max(of[0], of[2])), hi = float(std::max(of[2], of[3]) - std::max(of[0], of[1]));
-    got.clear(); vit.feed(lo, hi, got);
+    for (int j = 0; j < 4; j++) read(lines[j], of, (j + turned) & 3);
+    // Turned by 180 degrees, every bit is the other way round and the code fits as well; only what it says tells those two apart.
+    // Letters wait in line until what follows them is known, so a good line stays the chosen one until they are out.
+    if (stay > 0) stay--; if (lines[best].gate.now() > gateOpen && lines[best].sense > 2) stay = 190;
+    auto fits = [&](int j) { return lines[j].gate.lately(32); }; int top = best; for (int j = 0; j < 4; j++) if (fits(j) > fits(top) + .02) top = j;
+    if (fits(top) < kLow + .02 || stay > 0 && stay < 190) return;                                                      // nothing clear enough to choose by
+    if (fits(top ^ 2) > fits(top) - .02 && lines[top ^ 2].sense > lines[top].sense + (top == best ? .5 : 0)) top ^= 2; best = top;
+    if (int by = (best + turned) & 3; by && lines[best].gate.now() > gateOpen && std::fabs(off) > .35 * quarter) turn(off > 0 ? 4 - by : -by);
+  }
+  /** Retunes by some quarters of the signal's speed; what is being read stays the same. */
+  void turn(int by) { double hz = by * kRate / symlen / 4.0; freq += hz; turned = (turned + 8 + by) & 3; lag *= std::polar(1.0, -kTwoPi * hz * dec / kRate); }
+  void read(Line& l, const double* of, int by) {
+    double at[4]; for (int code = 0; code < 4; code++) at[code] = of[(code + 4 - by) & 3]; Gate& gate = l.gate; double& proof = l.proof;
+    float lo = float(std::max(at[1], at[3]) - std::max(at[0], at[2])), hi = float(std::max(at[2], at[3]) - std::max(at[0], at[1]));
+    got.clear(); l.vit.feed(lo, hi, got);
     for (auto& g : got) {
-      gate.unit(g.match, g.whole); shreg = shreg << 1 | unsigned(g.one); if (shreg & 3) continue; unsigned v = shreg >> 2; shreg = 0; if (!v) continue;
+      gate.unit(g.match, g.whole);
+      // An idle signal is all zeros, while no letter has more than ten ones in a row.
+      l.run = g.one ? std::max(0, l.run) + 1 : std::min(0, l.run) - 1; const bool firm = gate.lately(32) > kLow + .02; if (firm && l.run < -8) l.sense = std::min(4.0, l.sense + .5); if (firm && l.run > 10) l.sense = std::max(-4.0, l.sense - .5);
+      l.shreg = l.shreg << 1 | unsigned(g.one); if (l.shreg & 3) continue; unsigned v = l.shreg >> 2; l.shreg = 0; if (!v) continue;
       int c = psk_varicode_decode(v); bool odd = c <= 0 || c > 126 || !(isalnum(c) || strchr(" .,?/-\r\n", c)); proof = std::clamp(proof + (gate.now() < gate.need ? -.5 : odd ? -.4 : strchr("te ", c) ? .02 : .15), 0.0, 3.0);
-      if (c == '\r') c = '\n'; gate.letter(c >= 32 && c < 127 || c == '\n' ? std::string(1, char(c)) : "", gate.now() < gate.need, odd);
+      if (firm) l.sense = std::clamp(l.sense + (c <= 0 ? -1.5 : odd ? -.7 : strchr("te ", c) ? 0 : .15), -4.0, 4.0); if (c == '\r') c = '\n'; gate.letter(c >= 32 && c < 127 || c == '\n' ? std::string(1, char(c)) : "", gate.now() < gate.need, odd);
     }
   }
   // Looks for the signal within 20 Hz while nothing is locked.
@@ -138,9 +159,9 @@ class QpskModem : public Modem {
     if (top > 14 * tot && std::fabs(at - freq) > 1.5) { freq = at; drift = 0; fourths = 0; }
   }
  public:
-  QpskModem(double centre_, int rate) : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_), gate(96, 8) {
+  QpskModem(double centre_, int rate) : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_) {
     int n = 8 * dec + 1; double s = 0; for (int i = 0; i < n; i++) { double t = i - n / 2, x = kTwoPi * 1.6 / symlen * t; lp.push_back((t ? std::sin(x) / x : 1) * (.54 + .46 * std::cos(kTwoPi * t / n))); s += lp.back(); } for (double& v : lp) v /= s;
-    int m = 21; s = 0; for (int i = 0; i < m; i++) { mf.push_back(1 + std::cos(kTwoPi * (i - m / 2) / (m + 1))); s += mf.back(); } for (double& v : mf) v /= s; d1.resize(lp.size()); d2.resize(mf.size()); fourth.resize(48 * kSteps); setSquelch(.4); gate.slack = .03;
+    int m = 21; s = 0; for (int i = 0; i < m; i++) { mf.push_back(1 + std::cos(kTwoPi * (i - m / 2) / (m + 1))); s += mf.back(); } for (double& v : mf) v /= s; d1.resize(lp.size()); d2.resize(mf.size()); fourth.resize(48 * kSteps); for (Line& l : lines) l.gate.slack = .03; setSquelch(.4);
   }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
@@ -154,25 +175,26 @@ class QpskModem : public Modem {
     std::string out; doubts.clear();
     for (size_t i = 0; i < n; i++) {
       bool take = ++count == dec; if (take) count = 0; C z = fir(lp, d1, p1, x[i] * std::polar(1.0, -nco), take); nco = std::fmod(nco + kTwoPi * freq / kRate, kTwoPi); if (!take) continue;
-      search(z); z = fir(mf, d2, p2, z, true); int k = int(clk) % kSteps; sync[k] = .8 * sync[k] + .2 * std::abs(z); double s = 0, t = 0; for (int j = 0; j < kSteps / 2; j++) { s += sync[j] - sync[j + kSteps / 2]; t += sync[j] + sync[j + kSteps / 2]; }
-      clk += 1 - (t > 0 ? s / t / 5 : 0); if (clk < 0) clk += kSteps; if (clk >= kSteps) { clk -= kSteps; symbol(z); gate.take(out, doubts); }
+      lag += z * std::conj(last) - lag / (24.0 * kSteps); last = z; search(z); z = fir(mf, d2, p2, z, true); int k = int(clk) % kSteps; sync[k] = .8 * sync[k] + .2 * std::abs(z); double t = 0; C lean = 0; for (int j = 0; j < kSteps; j++) { lean += sync[j] * std::polar(1.0, kTwoPi * (j + .5) / kSteps); t += sync[j]; }
+      double s = lean.real() < 0 ? std::copysign(std::abs(lean), lean.imag()) : lean.imag();        // a clock half a symbol out has to move, too
+      clk += 1 - (t > 0 ? 1.27 * s / t / 5 : 0); if (clk < 0) clk += kSteps; if (clk >= kSteps) { clk -= kSteps; symbol(z); std::string none, marks; for (int j = 0; j < 4; j++) j == best ? lines[j].gate.take(out, doubts) : lines[j].gate.take(none, marks); }
     }
     return out;
   }
   std::string flush() override { std::string out, seen; std::vector<double> none(800); for (int i = 0; i < 60; i++) { out += feed(none.data(), none.size()); seen += doubts; } doubts = seen; return out; }
-  double steady() const override { return std::clamp(.2 + .7 * (gate.now() - kLow) / (1 - kLow), 0.0, 1.0); }
+  double steady() const override { return std::clamp(.2 + .7 * (lines[best].gate.now() - kLow) / (1 - kLow), 0.0, 1.0); }
   bool active() const override { return steady() > .4; }
-  void setSquelch(double x) override { gate.need = kLow + (1 - kLow) * (x - .2) / .7; }
+  void setSquelch(double x) override { for (Line& l : lines) l.gate.need = kLow + (1 - kLow) * (x - .2) / .7; }
   double tuned() const override { return freq; }
-  double sure() const override { return active() ? proof : 0; }
-  static constexpr double kLow = .923;
+  double sure() const override { return active() ? lines[best].proof : 0; }
+  static constexpr double kLow = .923, gateOpen = .97;
 };
 
 // MT63: 64 tones at once, with every letter spread over all of them and several seconds.
 class Mt63Modem : public Modem {
-  const int width; const bool deep; const double centre; MT63rx rx; double proof = 0; std::string wait; bool open = false; double need = 0, quality = 0; int after = 0;   // letters still to show once the signal has gone: they come out late
+  const int width; const bool deep; const double centre; std::unique_ptr<MT63rx> rx; double shift = 0; std::deque<double> past; int same = 0, tries = 0; double proof = 0; std::string wait; bool open = false; double need = 0, quality = 0; int after = 0;   // letters still to show once the signal has gone: they come out late
  public:
-  Mt63Modem(int width_, bool deep_, double centre_) : width(width_), deep(deep_), centre(centre_) { rx.Preset(centre, width, deep, 16); if (rx.Preset(centre, width, deep, 16) < 0) throw std::runtime_error("modem setup failed"); setSquelch(.4); }
+  Mt63Modem(int width_, bool deep_, double centre_) : width(width_), deep(deep_), centre(centre_) { begin(); setSquelch(.4); }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
     // Its first Preset() uses the size of a table that it only makes at the end, so it takes two. It also fills up with rand().
@@ -184,19 +206,35 @@ class Mt63Modem : public Modem {
   }
 #endif
   std::string feed(const double* x, size_t n) override {
-    std::string out; doubts.clear();
-    for (size_t i = 0; i < n; i += 512) {
-      double_buff in; int len = int(std::min<size_t>(512, n - i)); in.EnsureSpace(len); std::copy(x + i, x + i + len, in.Data); in.Len = len; rx.Process(&in); quality = rx.SYNC_LockStatus() ? rx.FEC_SNR() : 0;
-      for (int j = 0; j < rx.Output.Len; j++) { int c = (unsigned char)rx.Output.Data[j]; if (quality >= need) after = 24; if (after <= 0) { proof = std::max(0.0, proof - .3); continue; } if (quality < need) after--; if (c == '\r') c = '\n'; if (c == '\n' || (c >= 32 && c < 127)) { out += char(c); doubts += quality < need * 1.5 ? '?' : '.'; proof = std::clamp(proof + (isalnum(c) || strchr(" .,?/-\n", c) ? .12 : -.4), 0.0, 3.0); } }
+    std::string out; doubts.clear(); past.insert(past.end(), x, x + n); while (past.size() > 20 * kRate) past.pop_front();
+    hear(x, n, out);
+    // Now and then the receiver settles between two of the right places, and then the idle signal reads as a row of "@". Start
+    // again from a slightly different frequency, with the last 20 seconds.
+    while (same >= 5 && tries < 6) {
+      tries++; shift = (tries % 2 ? 1 : -1) * width / 64.0 * .3 * ((tries + 1) / 2); begin(); out.clear(); doubts.clear(); quality = 0; after = 0; proof = 0;
+      std::vector<double> again(past.begin(), past.end()); hear(again.data(), again.size(), out);
     }
+    if (proof > 2 && !same) tries = 0;
     return out;
   }
   std::string flush() override { std::string out, seen; std::vector<double> none(1024); for (int i = 0; i < 100; i++) { out += feed(none.data(), none.size()); seen += doubts; } doubts = seen; return out; }
   double steady() const override { return quality <= 0 ? 0 : std::clamp(.4 + .5 * std::log10(quality / kNeed) / std::log10(25.0), 0.0, 1.0); }
   bool active() const override { return quality >= kNeed; }
   void setSquelch(double x) override { need = kNeed * std::pow(25.0, (x - .4) / .5); }
-  double tuned() const override { return centre + (rx_().SYNC_LockStatus() ? rx_().TotalFreqOffset() : 0); }
+  double tuned() const override { return centre + (rx->SYNC_LockStatus() ? shift + rx->TotalFreqOffset() : 0); }
   double sure() const override { return active() ? proof : 0; }
  private:
-  MT63rx& rx_() const { return const_cast<MT63rx&>(rx); } static constexpr double kNeed = 4;
+  void begin() { same = 0; rx = std::make_unique<MT63rx>(); rx->Preset(centre + shift, width, deep, 16); if (rx->Preset(centre + shift, width, deep, 16) < 0) throw std::runtime_error("modem setup failed"); }
+  void hear(const double* x, size_t n, std::string& out) {
+    for (size_t i = 0; i < n; i += 512) {
+      double_buff in; int len = int(std::min<size_t>(512, n - i)); in.EnsureSpace(len); std::copy(x + i, x + i + len, in.Data); in.Len = len; rx->Process(&in); quality = rx->SYNC_LockStatus() ? rx->FEC_SNR() : 0;
+      for (int j = 0; j < rx->Output.Len; j++) {
+        int c = (unsigned char)rx->Output.Data[j]; if (quality >= need) after = 24; if (after <= 0) { proof = std::max(0.0, proof - .3); same = 0; continue; } if (quality < need) after--;
+        if (c == '@') { same++; continue; } if (same == 1) { out += '@'; doubts += '.'; } if (c) same = 0;
+        if (c == '\r') c = '\n'; if (c != '\n' && (c < 32 || c > 126)) continue;
+        out += char(c); doubts += quality < need * 1.5 ? '?' : '.'; proof = std::clamp(proof + (isalnum(c) || strchr(" .,?/-\n", c) ? .12 : -.4), 0.0, 3.0);
+      }
+    }
+  }
+  static constexpr double kNeed = 4;
 };

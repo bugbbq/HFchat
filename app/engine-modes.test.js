@@ -13,7 +13,8 @@ function make(mode, hz, text) { const n = tx.ccall('tx_make', 'number', ['string
 function read(mode, hz, sound, after = 8) {
   rx.ccall('rx_open', 'number', ['string', 'number'], [mode, hz]); let out = ''; const all = new Float64Array(8000 * 2 + Math.ceil(sound.length / 6) + 8000 * after);
   for (let i = 0; i < sound.length / 6; i++) all[8000 * 2 + i] = sound[i * 6];
-  for (let i = 0; i < all.length; i++) all[i] += (Math.random() - .5) * .02;
+  let seed = 1; // the same noise every time
+  for (let i = 0; i < all.length; i++) { seed = seed * 16807 % 2147483647; all[i] += (seed / 2147483647 - .5) * .02; }
   for (let i = 0; i + 1024 <= all.length; i += 1024) { rx.HEAPF64.set(all.subarray(i, i + 1024), rx._rx_buffer() >> 3); out += rx.UTF8ToString(rx._rx_feed(1024)); }
   return out.trim();
 }

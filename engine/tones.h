@@ -66,6 +66,8 @@ class Gate {
   Gate(int reach_, int grain_) : part(size_t(reach_ * 8)), all(part.size()), reach(reach_), grain(grain_) {}
   void unit(double p, double w) { size_t i = size_t(n++ % long(part.size())); part[i] = p; all[i] = w; }
   double now() const { return n < reach ? 0 : around(n - reach, n); }
+  /** The same for the last few units, or 0 while a signal fades away, when only the first of them would count. */
+  double lately(long units) const { double w = 0, long_ = 0; for (long i = std::max(0L, n - 3 * units); i < n; i++) { double v = all[size_t(i % long(all.size()))]; long_ += v; if (i >= n - units) w += v; } return n < units || w * 6 < long_ ? 0 : around(n - units, n); }
   void letter(const std::string& s, bool weak, bool odd) { if (n >= shut) held.push_back({s, n, weak, odd}); }
   void drop() { held.clear(); }
   /** The sender marked the start: whatever came before it was noise. */
