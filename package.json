@@ -12,7 +12,7 @@
     "rig": "node rig/watch.js",
     "test": "node --test \"{rig,app,ui/src}/*.test.js\""
   },
-  "version": "0.13.4",
+  "version": "0.13.5",
   "description": "Casual chat for amateur radio digital modes",
   "main": "app/main.js",
   "devDependencies": {

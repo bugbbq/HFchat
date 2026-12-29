@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.5
+
+- A new icon: the speech bubble now shows two-tone FSK, the letter Z as RTTY sends it.
+
 ## 0.13.4
 
 - The lists in the mode menu no longer repeat the family's description at the top.

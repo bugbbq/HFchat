@@ -44,6 +44,8 @@ Every transmission has a stop control and a time limit. Test receive first, then
   and `jttytest` check both. Uses about 5% of one core on a
   quiet band, and up to 35% while it tries a wide signal. DominoEX, FSQ, IFKP and QPSK are left out on purpose: their receivers read a kind of text in
   many other signals. `scantest ft8` checks that spurs of a strong FT8 station get no label.
+- `app/icon/`: the bubble shows the letter Z in RTTY code (low tone first, then 10001). Sizes 16 and 32 use `icon-small.svg`, drawn to
+  whole pixels.
 - `ui/`: the window (React and Mantine, built by Vite into `app/ui`). Only the picked signal is saved; labels and Heard are live only.
 - A session is a run of messages on one band and mode with no gap over 30 minutes (`ui/src/sessions.js`). One session is one contact.
 - `app/upload.js`: QRZ and World Radio League. Written from other open programs that use them, and tested against stand-ins only: neither
