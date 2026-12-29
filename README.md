@@ -35,7 +35,8 @@ there's no second program to set up.
 - **On the band** lists who is calling you, who is calling CQ, and who is in conversation. **Respond** calls a station and starts a
   chat. **Listen in** shows what is being said, in other colours than your own chats, and sends nothing.
 - **Chats** holds only the stations you put there: by responding, or with **+**. One chat per callsign, across all bands and modes,
-  kept until you delete it. The dots beside a chat move or delete it.
+  kept until you delete it. A new-message badge
+  means something for you, not a CQ or talk with someone else. The dots beside a chat move or delete it.
   The same menu gives a station an emoji, or makes it a favorite, which keeps it at the top.
 - **History**, at the top of the listening pane next to **Live**, keeps everything read on the signals you picked, until you clear it.
 - A callsign that arrives cut short stays with the station you are working.

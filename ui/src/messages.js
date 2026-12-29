@@ -1,5 +1,5 @@
 // Turns the stream of decoded text into saved messages, and holds what the chat screens show.
-import { alike, piece, repeats, spans, whose } from './calls.js';
+import { alike, forMe, piece, repeats, spans, whose } from './calls.js';
 import { clean, cut, noise, trimEnd } from './copy.js';
 import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
@@ -33,9 +33,10 @@ export function follow(to) { const w = working; if (w && chat.get().view === w.c
 
 function store(m) {
   if (m.practice) return Promise.resolve();
-  m.unread = !!m.call && !m.me && !(chat.get().view === m.call && document.hasFocus());
-  const { id, t, call, me, text, guess, unread, freq, band, mode, hz, snr } = m, doubt = m.doubt?.includes('?') ? m.doubt : null;
-  return ask('save', { id, t, call, me, text, doubt, guess, unread, freq, band, mode, hz, snr }).catch(e => chat.set({ problem: `This message couldn't be saved (${e.message}).` }));
+  const c = company(m); m.aside = !!m.call && !m.me && !forMe(m.text, settings.get().call || null, c.talking && c.partner === m.call);
+  m.unread = !!m.call && !m.me && !m.aside && !(chat.get().view === m.call && document.hasFocus());
+  const { id, t, call, me, text, guess, unread, aside, freq, band, mode, hz, snr } = m, doubt = m.doubt?.includes('?') ? m.doubt : null;
+  return ask('save', { id, t, call, me, text, doubt, guess, unread, aside, freq, band, mode, hz, snr }).catch(e => chat.set({ problem: `This message couldn't be saved (${e.message}).` }));
 }
 export async function refresh() {
   const turn = ++loading, { view, words } = chat.get();

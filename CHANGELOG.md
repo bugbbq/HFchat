@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.3
+
+- The chat list is only for your own conversations. A station's CQ, or its talk with someone else, no longer gives an alert there, changes the
+  preview, or moves the chat up. **On the band** still shows it.
+
 ## 0.13.2
 
 - The star on a favorite chat is golden yellow.

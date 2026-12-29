@@ -62,6 +62,11 @@ export function activity(text, mine = null) {
 }
 /** Who a message is addressed to, if it says so. */
 export const addressed = text => signed(text, true).map(s => s.to).filter(Boolean).at(-1) ?? null;
+/** Is a message part of a conversation with the operator? Not if it's a CQ, or for someone else. `talking`: they are in a contact now. */
+export function forMe(text, mine, talking) {
+  const up = text.toUpperCase(), to = addressed(text); if (mine && (new RegExp(START + mine + EDGE).test(up) || to && alike(to, mine))) return true;
+  return !!talking && !to && !new RegExp(`${START}CQ${EDGE}`).test(up);
+}
 
 /** Does this text sign `call` more than once? Then it was hardly a misreading. */
 const count = (text, call) => (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).filter(t => baseCall(t) === call).length;

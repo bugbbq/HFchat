@@ -64,3 +64,12 @@ test('emoji, favorites and signal strength are kept, also in a file from before 
   s.close(); s = new Store(file); assert.deepEqual(s.chats().map(c => [c.call, c.emoji, c.fav]), [['W4XAB', '📻', 1], ['K7XDE', null, 0], ['N0CALL', null, 0]]); assert.equal(s.thread('K7XDE')[0].snr, -8);
   s.moveChat('W4XAB', 'K7XDE'); const k = s.chats().find(c => c.call === 'K7XDE'); assert.deepEqual([k.emoji, k.fav], ['📻', 1]); s.mark('K7XDE', { emoji: null }); assert.equal(s.chats().find(c => c.call === 'K7XDE').emoji, null); s.close();
 });
+test('a CQ, or a message for someone else, leaves the chat list alone', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hfchat-')), file = path.join(dir, 'history.db'); t.after(() => rmSync(dir, { recursive: true }));
+  let s = new Store(file); const m = (id, call, t, text, more) => s.save({ id, t, call, text, ...more }); s.keep('W4XAB', 1); s.keep('K7XDE', 2);
+  m('a', 'W4XAB', 3, 'hi there', { unread: true }); m('b', 'K7XDE', 4, 'hello', { unread: true }); m('c', 'W4XAB', 5, 'CQ CQ de W4XAB', { aside: true });
+  const list = () => s.chats().map(c => [c.call, c.text, c.t, c.unread]), want = [['K7XDE', 'hello', 4, 1], ['W4XAB', 'hi there', 3, 1]];
+  assert.deepEqual(list(), want); assert.equal(s.thread('W4XAB').length, 2, 'still in the chat itself');
+  // One saved by an earlier version, when every message counted.
+  s.db.exec("UPDATE messages SET aside = 0, unread = 1 WHERE id = 'c'; PRAGMA user_version = 1"); s.close(); s = new Store(file); assert.deepEqual(list(), want); s.close();
+});

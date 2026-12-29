@@ -20,21 +20,24 @@ export class Store {
     add('messages', 'snr', 'INTEGER'); add('chats', 'emoji', 'TEXT'); add('chats', 'fav', 'INTEGER NOT NULL DEFAULT 0');
     // Up to 0.7 every station heard had a chat. Those stay; from now on only the operator adds one.
     if (this.db.prepare('PRAGMA user_version').get().user_version < 1) this.db.exec('INSERT OR IGNORE INTO chats (call, t) SELECT call, max(t) FROM messages WHERE call IS NOT NULL GROUP BY call; PRAGMA user_version = 1');
+    // "Aside" messages came from a station but weren't for the operator, such as a CQ. The chat list leaves them out.
+    add('messages', 'aside', 'INTEGER NOT NULL DEFAULT 0');
+    if (this.db.prepare('PRAGMA user_version').get().user_version < 2) this.db.exec("UPDATE messages SET aside = 1, unread = 0 WHERE NOT me AND (text LIKE 'CQ %' OR text LIKE '% CQ CQ %'); PRAGMA user_version = 2");
     const has = new Set(this.db.prepare('PRAGMA table_info(contacts)').all().map(c => c.name));
     for (const s of SENT) if (!has.has(s)) this.db.exec(`ALTER TABLE contacts ADD COLUMN ${s} TEXT`);
     const q = sql => this.db.prepare(sql);
     this.q = {
-      save: q(`INSERT INTO messages (id, t, call, me, text, guess, unread, freq, band, mode, hz, doubt, snr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (id) DO UPDATE SET call = excluded.call, me = excluded.me, text = excluded.text, guess = excluded.guess, unread = excluded.unread, doubt = excluded.doubt, snr = excluded.snr`),
+      save: q(`INSERT INTO messages (id, t, call, me, text, guess, unread, freq, band, mode, hz, doubt, snr, aside) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET call = excluded.call, me = excluded.me, text = excluded.text, guess = excluded.guess, unread = excluded.unread, doubt = excluded.doubt, snr = excluded.snr, aside = excluded.aside`),
       // SQLite takes the other columns from the row that holds max(t).
-      chats: q(`SELECT c.call, c.emoji, c.fav, max(m.t) AS t, m.text, m.me, count(m.id) AS count, coalesce(sum(m.unread), 0) AS unread FROM chats c LEFT JOIN messages m ON m.call = c.call
+      chats: q(`SELECT c.call, c.emoji, c.fav, max(m.t) AS t, m.text, m.me, count(m.id) AS count, coalesce(sum(m.unread), 0) AS unread FROM chats c LEFT JOIN messages m ON m.call = c.call AND NOT m.aside
         GROUP BY c.call ORDER BY c.fav DESC, max(coalesce(max(m.t), 0), c.t) DESC`),
       keep: q('INSERT INTO chats (call, t) VALUES (?, ?) ON CONFLICT (call) DO UPDATE SET t = excluded.t'), drop: q('DELETE FROM chats WHERE call = ?'), chat: q('SELECT * FROM chats WHERE call = ?'), mark: q('UPDATE chats SET emoji = ?, fav = ? WHERE call = ?'),
       thread: q('SELECT * FROM (SELECT * FROM messages WHERE call = ? ORDER BY t DESC LIMIT 1000) ORDER BY t'),
       heard: q('SELECT * FROM (SELECT * FROM messages ORDER BY t DESC LIMIT 200) ORDER BY t'),
       bands: q('SELECT DISTINCT band FROM messages WHERE call = ? AND band IS NOT NULL'),
       find: q("SELECT DISTINCT call FROM messages WHERE call IS NOT NULL AND (call LIKE ?1 ESCAPE '!' OR text LIKE ?1 ESCAPE '!')"),
-      move: q('UPDATE messages SET call = ?, guess = NULL, unread = 0 WHERE id = ?'),
+      move: q('UPDATE messages SET call = ?, guess = NULL, unread = 0, aside = 0 WHERE id = ?'),
       moveChat: q('UPDATE messages SET call = ?, guess = NULL WHERE call = ?'),
       seen: q('UPDATE messages SET unread = 0 WHERE call = ? AND unread'),
       remove: q('DELETE FROM messages WHERE id = ?'),
@@ -48,7 +51,7 @@ export class Store {
   }
   save(m) {
     this.q.save.run(text(m.id, 64), Math.round(m.t), text(m.call, 16), m.me ? 1 : 0, text(m.text, 100000), text(m.guess, 16), m.unread ? 1 : 0,
-      number(m.freq) === null ? null : Math.round(m.freq), text(m.band, 16), text(m.mode, 32), number(m.hz), text(m.doubt, 100000), number(m.snr) === null ? null : Math.round(m.snr));
+      number(m.freq) === null ? null : Math.round(m.freq), text(m.band, 16), text(m.mode, 32), number(m.hz), text(m.doubt, 100000), number(m.snr) === null ? null : Math.round(m.snr), m.aside ? 1 : 0);
   }
   /** Puts a station on the chat list, or takes it off without touching its messages. */
   keep(call, t = Date.now()) { if (!text(call, 16)?.trim()) throw new Error('A callsign is missing'); this.q.keep.run(text(call, 16), t); }

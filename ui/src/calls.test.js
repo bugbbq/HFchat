@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asWritten, check, readable, activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
+import { forMe, asWritten, check, readable, activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -90,4 +90,10 @@ test('FSQ: who sent it and who it is for', () => {
   assert.deepEqual(activity(`w4xab:${check('w4xab')}cqcqcq  `), { kind: 'cq', call: 'W4XAB', other: null }); assert.equal(activity(`w4xab:${check('w4xab')}k1abc hi `, 'K1ABC').kind, 'you');
   assert.equal(addressed(`w4xab:${check('w4xab')}n0call hi`), 'N0CALL'); const mine = whose(`k1abc:${check('k1abc')}w4xab hi there`, { mine: 'K1ABC' }); assert.equal(mine.me, true); assert.equal(mine.call, 'W4XAB');
   whose(`W9XYZ:${check('W9XYZ')}k1abc Hello`, {}); assert.equal(asWritten('W9XYZ'), 'W9XYZ'); assert.equal(asWritten('N0CALL'), 'n0call');
+});
+test('only messages for the operator count as conversation', () => {
+  for (const text of ['CQ CQ de W4XAB W4XAB pse k', 'CQ W4XAB CQ', 'K7XDE de W4XAB good morning']) for (const talking of [false, true]) assert.equal(forMe(text, 'N0CALL', talking), false, text);
+  for (const text of ['N0CALL de W4XAB hello', 'W4XAB N0CALL are you there', 'thanks n0call 73']) assert.equal(forMe(text, 'N0CALL', false), true, text);
+  assert.equal(forMe('nice weather here de W4XAB', 'N0CALL', true), true); assert.equal(forMe('nice weather here de W4XAB', 'N0CALL', false), false);
+  assert.equal(forMe('CQ CQ de W4XAB', null, false), false);
 });
