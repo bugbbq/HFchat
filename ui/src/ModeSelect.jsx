@@ -14,7 +14,7 @@ export function ModeSelect({ value, onChange, label, error, ...rest }) {
         {GROUPS.map(g => { const here = g.modes.includes(value); return g.modes.length === 1 ? <Item key={g.name} mode={g.modes[0]} note={g.about} value={value} onChange={onChange} /> : (
           <Menu.Sub key={g.name} position="right-start"><Menu.Sub.Target><Menu.Sub.Item aria-current={here || undefined}>
             <Group justify="space-between" gap="md" wrap="nowrap"><Text size="sm" fw={here ? 600 : undefined}>{g.name}</Text><Text size="xs" c="dimmed">{g.about}</Text></Group></Menu.Sub.Item></Menu.Sub.Target>
-            <Menu.Sub.Dropdown className="sizes" miw={320}><Menu.Label>{g.name}: {g.about}</Menu.Label>
+            <Menu.Sub.Dropdown className="sizes" miw={320}>
               {g.modes.map(m => <Item key={m} mode={m} name={m === g.usual ? <>{m} <Text span size="xs" c="blue">Start here</Text></> : m} value={value} onChange={onChange} />)}</Menu.Sub.Dropdown></Menu.Sub>); })}
       </Menu.Dropdown>
     </Menu>);

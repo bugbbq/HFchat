@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.4
+
+- The lists in the mode menu no longer repeat the family's description at the top.
+
 ## 0.13.3
 
 - The chat list is only for your own conversations. A station's CQ, or its talk with someone else, no longer gives an alert there, changes the
