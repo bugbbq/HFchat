@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: release
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   version:
     runs-on: ubuntu-latest
@@ -36,6 +36,7 @@ jobs:
           - { name: mac-intel, os: macos-15-intel, platform: darwin, arch: x64 }
           - { name: linux-x64, os: ubuntu-22.04, platform: linux, arch: x64 }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash

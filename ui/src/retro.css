@@ -1,6 +1,6 @@
 /* The 8-bit look: the same layout with a game console's few flat colours, square pixels and hard edges. It comes on with
    data-retro on <html>. A box drawn with four plain shadows has its corner pixels missing, as on those old screens. */
-[data-retro]{--ink:light-dark(#000,#fcfcfc);--pix:0 -2px var(--ink),0 2px var(--ink),-2px 0 var(--ink),2px 0 var(--ink);--thin:0 -2px var(--edge),0 2px var(--edge),-2px 0 var(--edge),2px 0 var(--edge);--edge:light-dark(#585858,#a8a8a8);--px:"Press Start 2P",monospace;
+[data-retro]{--ink:light-dark(#000,#6484c4);--pix:0 -2px var(--ink),0 2px var(--ink),-2px 0 var(--ink),2px 0 var(--ink);--thin:0 -2px var(--edge),0 2px var(--edge),-2px 0 var(--edge),2px 0 var(--edge);--edge:light-dark(#585858,#4c68a4);--px:"Press Start 2P",monospace;
   --pane:light-dark(#d4ecfc,#101030);--card:light-dark(#fff,#000);--line:2px solid var(--ink);--hover:light-dark(#a4d4fc,#202058);--bubble:light-dark(#ececec,#303050);--fall:light-dark(#d4ecfc,#000);
   -webkit-font-smoothing:none;font-synthesis:none}
 [data-retro] h1,[data-retro] h2,[data-retro] h3,[data-retro] .mantine-Modal-title,[data-retro] .rig .num{font-family:var(--px);font-weight:400;font-size:12px;line-height:1.7;letter-spacing:0}

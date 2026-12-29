@@ -97,7 +97,7 @@ for (const extra of [[], ['--vfo']]) {
   test(`real rigctld ${extra.join('')} shared with another app`, { skip: !hamlib && 'Hamlib is not installed' }, async t => {
     const free = await fake(t, normal), port = free.port; free.close();
     const d = spawn(FILE, ['-m', '1', '-T', '127.0.0.1', '-t', String(port), ...extra], { stdio: 'ignore' });  // model 1: simulated radio
-    t.after(() => d.kill());
+    t.after(() => d.kill('SIGKILL'));
     const rig = begin(t, { port });
     assert.equal((await until(rig, x => x.status === 'connected')).freq, 145000000);
     // The "other app" moves the simulated radio; ours should notice.
@@ -123,7 +123,7 @@ test('tuning: sets frequency then mode, only when asked', async t => {
 });
 test('real rigctld: tuning', { skip: spawnSync(FILE, ['--version']).error && 'Hamlib not installed' }, async t => {
   for (const extra of [[], ['--vfo']]) {
-    const port = 45320 + extra.length, p = spawn(FILE, ['-m', '1', '-T', '127.0.0.1', '-t', port, ...extra]); t.after(() => p.kill());
+    const port = 45320 + extra.length, p = spawn(FILE, ['-m', '1', '-T', '127.0.0.1', '-t', port, ...extra]); t.after(() => p.kill('SIGKILL'));
     const rig = begin(t, { port, timeoutMs: 3000 }); await until(rig, x => x.status === 'connected');
     await rig.tune(14090000, 'PKTUSB'); const st = await until(rig, x => x.freq === 14090000); assert.equal(st.mode, 'PKTUSB'); assert.equal(st.band, '20m');
   }

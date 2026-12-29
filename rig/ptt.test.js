@@ -18,7 +18,7 @@ async function radio(t, { vfo = 0 } = {}) {
     s.on('data', d => { for (const l of String(d).trim().split('\n')) {
       r.heard.push(l); if (r.mute) continue;
       if (l.includes('chk_vfo')) s.write(`ChkVFO: ${vfo}\n`);
-      else if (r.none && /^\+t/i.test(l)) s.write(l[1] === 'T' ? 'set_ptt: 1\nRPRT -1\n' : 'get_ptt:\nRPRT -11\n');
+      else if (r.none && /^\+t/i.test(l)) { s.write(l[1] === 'T' ? 'set_ptt: 1\nRPRT -1\n' : r.asked ? 'get_ptt:\nPTT: 0\nRPRT 0\n' : 'get_ptt:\nRPRT -11\n'); r.asked = true; }
       else if (l.startsWith('+T')) { if (l.endsWith('0') && r.refuse-- > 0) { s.write('set_ptt:\nRPRT -5\n'); continue; } r.on = l.endsWith('1'); if (r.on && r.lost) { r.mute = true; setTimeout(() => { r.mute = false; }, 500); continue; } s.write('set_ptt:\nRPRT 0\n'); }
       else if (l.startsWith('+t')) s.write(`get_ptt:\nPTT: ${+r.on}\nRPRT 0\n`);
     } });
@@ -67,7 +67,7 @@ test('the separate program: if it is killed itself, another one releases the rad
 });
 test('real rigctld', { skip: spawnSync(FILE, ['--version']).error && 'Hamlib not installed' }, async t => {
   for (const extra of [[], ['--vfo']]) {
-    const port = 45420 + extra.length, d = spawn(FILE, ['-m', '1', '-P', 'RIG', '-T', '127.0.0.1', '-t', port, ...extra], { stdio: 'ignore' }); t.after(() => d.kill()); await sleep(500);
+    const port = 45420 + extra.length, d = spawn(FILE, ['-m', '1', '-P', 'RIG', '-T', '127.0.0.1', '-t', port, ...extra], { stdio: 'ignore' }); t.after(() => d.kill('SIGKILL')); await sleep(500);
     const p = make(t, { port }, { timeoutMs: 2000 }), ask = async () => { const s = net.connect(port, '127.0.0.1'); s.write(`+t${extra.length ? ' currVFO' : ''}\n`); const [d] = await once(s, 'data'); s.destroy(); return /PTT: 1/.test(d); };
     await p.key(10); assert.equal(await ask(), true); await p.release('Stopped'); assert.equal(await ask(), false);
   }
