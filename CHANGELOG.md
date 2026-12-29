@@ -1,5 +1,12 @@
 # What's new
 
+## 0.13.1
+
+- The selection on the waterfall is orange, so it stands out from the signals.
+- The checkbox under the sound level now says **Save per band**.
+- The list of stations leaves room for your chats in smaller windows.
+- **Help > About HFchat** says who created it.
+
 ## 0.13.0
 
 - Many more signals are found and named by themselves: nearly all sizes of Olivia and Contestia, MT63 500 and 1000, MFSK 8 and 64, and THOR 8.

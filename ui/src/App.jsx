@@ -37,7 +37,7 @@ export function BandMenu() {
 }
 function About({ opened, close }) {
   const [v, set] = useState(''); useEffect(() => { ask('version').then(set); }, []);
-  return <Dialog opened={opened} onClose={close} title="About HFchat"><Text size="sm">Version {v}</Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It builds on fldigi's modem code, which is free software under the GNU GPL, version 3.</Text>
+  return <Dialog opened={opened} onClose={close} title="About HFchat"><Text size="sm">Version {v}</Text><Text size="sm" mt="xs">Created by <b>AI4ZD</b></Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It builds on fldigi's modem code, which is free software under the GNU GPL, version 3.</Text>
     <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
 }
 export function App() {

@@ -11,7 +11,8 @@ html,body,#root{height:100%}body{overflow:hidden}
 .fall canvas[data-held]{opacity:.45}
 .fall:focus-visible,.log:focus-visible{outline:2px solid var(--mantine-primary-color-filled);outline-offset:-2px}
 .hz{position:absolute;top:4px;transform:translateX(-50%);font-size:var(--mantine-font-size-xs);line-height:1.2;color:var(--mantine-color-dimmed);background:var(--fall);padding:0 4px;border-radius:var(--mantine-radius-xs);pointer-events:none}
-.cursor{position:absolute;top:0;bottom:0;border:solid var(--mantine-primary-color-filled);border-width:0 2px;background:color-mix(in srgb,var(--mantine-primary-color-filled) 15%,transparent);pointer-events:none}
+/* Orange, since the waterfall itself is blue. */
+.cursor{--edge-on:light-dark(var(--mantine-color-orange-9),var(--mantine-color-orange-4));position:absolute;top:0;bottom:0;border:solid var(--edge-on);border-width:5px 2px 0;background:light-dark(rgb(232 89 12/.1),rgb(255 146 43/.13));pointer-events:none}
 .sig{position:absolute;transform:translateX(-50%);white-space:nowrap;font:500 var(--mantine-font-size-xs)/22px var(--mantine-font-family);padding:0 var(--mantine-spacing-xs);border-radius:var(--mantine-radius-sm);border:1px solid light-dark(var(--mantine-color-gray-4),var(--mantine-color-dark-4));background:light-dark(var(--mantine-color-white),var(--mantine-color-dark-6));color:var(--mantine-color-dimmed);box-shadow:var(--mantine-shadow-xs);cursor:pointer}
 .sig b{font-weight:600;color:var(--mantine-color-text)}.sig[data-on=false]{border-style:dashed;box-shadow:none}.sig[data-on=false] b{color:var(--mantine-color-dimmed)}
 .sig:hover,.sig:focus-visible{z-index:2;background:light-dark(var(--mantine-color-gray-0),var(--mantine-color-dark-5))}

@@ -51,7 +51,7 @@ function Squelch() {
 export function DriveTitle() { const band = useStore(rx, s => s.rig.band), own = useStore(settings, s => s.driveByBand); return own && band ? `Sound level on ${band}` : 'Sound level'; }
 export function DriveByBand(props) {
   const s = useStore(settings, x => x), band = useStore(rx, x => x.rig.band);
-  return <Checkbox size="xs" label="Remember it for each band" checked={s.driveByBand} onChange={e => setDriveByBand(e.currentTarget.checked)} description={s.driveByBand && band && !s.drives[band] ? `Nothing saved for ${band} yet, so this is the last level you used.` : undefined} {...props} />;
+  return <Checkbox size="xs" label="Save per band" checked={s.driveByBand} onChange={e => setDriveByBand(e.currentTarget.checked)} description={s.driveByBand && band && !s.drives[band] ? `Nothing saved for ${band} yet, so this is the last level you used.` : undefined} {...props} />;
 }
 /** What opens while only listening: nothing in it sends. */
 export const ListenTools = () => <div className="tools" data-few id="tools"><Squelch /></div>;

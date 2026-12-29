@@ -1,10 +1,36 @@
+<div align="center">
+
+<img src="app/icon/icon.png" width="96" alt="">
+
 # HFchat
 
-Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. The working title in the app is HFchat.
+**Keyboard-to-keyboard ham radio that feels like a messaging app.**
 
-It reads and sends PSK, QPSK, JTTY, Olivia, Contestia, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and MT63, lists the stations it finds on the band,
-and controls your radio through [Hamlib](https://hamlib.github.io), which comes with the app. Sending has been used on the air in PSK31 and a few
-others. Most modes have only been tested on a computer, so start with a dummy load.
+[Download for Windows, Mac or Linux](https://github.com/bugbbq/HFchat/releases/latest) · [Get started](#get-it) · [What's new](CHANGELOG.md)
+
+<img src="docs/band.png" width="860" alt="HFchat with five stations named on the waterfall, a list of who is calling, and the text of the one being listened to">
+
+</div>
+
+HFchat is for relaxed typed conversations on the air. It finds the stations on the band, names them, and turns what they send into chats. It works your radio too, so
+there's no second program to set up.
+
+- **See who's on.** Stations are named on the waterfall by callsign and mode. Click one to read it, and the mode sets itself.
+- **Pick up where you left off.** Every station has one chat, across all bands and modes.
+- **Twelve families of modes.** PSK, QPSK, JTTY, Olivia, Contestia, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and MT63.
+- **Radio control built in**, through [Hamlib](https://hamlib.github.io).
+- **Log as you go**, to QRZ, World Radio League, Cloudlog or Wavelog, Log4OM, or any program that takes ADIF.
+- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose.
+
+| A chat | The mode menu | Dark |
+|---|---|---|
+| [<img src="docs/chat.png" alt="A chat with one station, with messages as bubbles">](docs/chat.png) | [<img src="docs/modes.png" alt="The mode menu, open at the versions of Olivia">](docs/modes.png) | [<img src="docs/dark.png" alt="The listening view in the dark color scheme">](docs/dark.png) |
+
+<sub>The pictures show simulated signals and made-up callsigns.</sub>
+
+> **It's young.** Sending has been used on the air in PSK31 and a few others. Most modes have only been tested on a computer, so start with a dummy load.
+
+## Around the window
 
 - **On the band** lists who is calling you, who is calling CQ, and who is in conversation. **Respond** calls a station and starts a
   chat. **Listen in** shows what is being said, in other colours than your own chats, and sends nothing.
@@ -61,7 +87,7 @@ radio, or if it crashes. As a last safeguard, set the radio's own transmit time-
 and HFchat says it refused to transmit, add `-P RIG` to the command that starts it.
 
 **Macros and controls**, under the message box, has your macros, the sound level, a **Tune** button that sends a steady tone for up to a
-minute, and the squelch. Tick **Remember it for each band** to give every band a sound level of its own. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
+minute, and the squelch. Tick **Save per band** to give every band a sound level of its own. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
 
 ## When copy is poor
 
