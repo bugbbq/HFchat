@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.6
+
+- A station that comes back after a pause no longer gets a second label beside its old one.
+
 ## 0.13.5
 
 - A new icon: the speech bubble now shows two-tone FSK, the letter Z as RTTY sends it.

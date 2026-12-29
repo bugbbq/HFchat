@@ -129,7 +129,8 @@ class Scanner {
     }
   }
   Signal* claim(const std::string& mode, double hz) {
-    for (auto& s : signals) if (s->mode == mode && std::fabs(s->hz - hz) < std::max(12.0, width(mode) / 8) && now() - s->last < 90) { s->hz = hz; s->since = now(); return s.get(); }
+    // A station that comes back after a pause keeps its label. A wide one may have been placed less exactly the first time.
+    for (auto& s : signals) if (s->mode == mode && std::fabs(s->hz - hz) < std::max(12.0, width(mode) / (wide(mode) && now() - s->last > 5 ? 4 : 8)) && now() - s->last < 90) { s->hz = hz; s->since = s->last = now(); return s.get(); }
     signals.push_back(std::make_unique<Signal>(Signal{++ids, mode, hz, true, now(), "", true, now()}));
     return signals.back().get();
   }

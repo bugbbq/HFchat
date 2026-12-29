@@ -26,7 +26,7 @@ there's no second program to set up.
 |---|---|---|
 | [<img src="docs/chat.webp" alt="A chat with one station, with messages as bubbles">](docs/chat.webp) | [<img src="docs/modes.webp" alt="The mode menu, open at the versions of Olivia">](docs/modes.webp) | [<img src="docs/dark.webp" alt="The listening view in the dark color scheme">](docs/dark.webp) |
 
-<sub>The pictures show simulated signals and made-up callsigns.</sub>
+<sub>The signals and messages in the pictures are simulated. A few of the callsigns belong to friends of the project.</sub>
 
 > **It's young.** Sending has been used on the air in PSK31 and a few others. Most modes have only been tested on a computer, so start with a dummy load.
 
