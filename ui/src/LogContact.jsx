@@ -4,7 +4,8 @@ import { Dialog } from './Dialog.jsx';
 import { baseCall } from './calls.js';
 import { refresh } from './messages.js';
 import { WrlLogbook } from './WrlLogbook.jsx';
-import { BANDS, MODES } from './modes.js';
+import { ModeSelect } from './ModeSelect.jsx';
+import { BANDS } from './modes.js';
 import { fail, good } from './notes.jsx';
 import { LOCAL, SITES, target, useServices } from './services.js';
 import { details } from './sessions.js';
@@ -45,7 +46,7 @@ export function LogContact({ session, call, close, openSettings }) {
     <Dialog opened={!!session} onClose={close} title="Log contact" size="lg">{f && <form onSubmit={save}>
       {!mine && <Alert color="yellow" mb="md">Set your callsign first, so the log knows who made the contact. <Anchor component="button" type="button" size="sm" onClick={() => { close(); openSettings('station'); }}>Open setup</Anchor></Alert>}
       <SimpleGrid cols={3} spacing="md"><TextInput {...field('call', 'Callsign')} /><TextInput {...field('on', 'Start, UTC')} /><TextInput {...field('off', 'End, UTC')} />
-        <Select {...field('band', 'Band', { data: BANDS, allowDeselect: false })} /><TextInput {...field('freq', 'Frequency, MHz')} /><Select {...field('mode', 'Mode', { data: Object.keys(MODES), allowDeselect: false })} />
+        <Select {...field('band', 'Band', { data: BANDS, allowDeselect: false })} /><TextInput {...field('freq', 'Frequency, MHz')} /><ModeSelect {...field('mode', 'Mode')} />
         <TextInput {...field('rst_sent', 'Report you sent', { placeholder: '599 or -08', maxLength: 10 })} /><TextInput {...field('rst_rcvd', 'Report you got', { placeholder: '599 or -08', maxLength: 10 })} /><TextInput {...field('grid', 'Their grid square', { maxLength: 6 })} /></SimpleGrid>
       <SimpleGrid cols={2} spacing="md" mt="md"><TextInput {...field('name', 'Their name', { maxLength: 100 })} /><TextInput {...field('qth', 'Their town', { maxLength: 100 })} /></SimpleGrid>
       <Textarea {...field('notes', 'Notes', { mt: 'md', autosize: true, minRows: 2, maxLength: 2000 })} />

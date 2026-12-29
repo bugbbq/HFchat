@@ -138,14 +138,14 @@ class QpskModem : public Modem {
     if (top > 14 * tot && std::fabs(at - freq) > 1.5) { freq = at; drift = 0; fourths = 0; }
   }
  public:
-  QpskModem(double centre_, int rate) : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_), gate(48, 8) {
+  QpskModem(double centre_, int rate) : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_), gate(96, 8) {
     int n = 8 * dec + 1; double s = 0; for (int i = 0; i < n; i++) { double t = i - n / 2, x = kTwoPi * 1.6 / symlen * t; lp.push_back((t ? std::sin(x) / x : 1) * (.54 + .46 * std::cos(kTwoPi * t / n))); s += lp.back(); } for (double& v : lp) v /= s;
     int m = 21; s = 0; for (int i = 0; i < m; i++) { mf.push_back(1 + std::cos(kTwoPi * (i - m / 2) / (m + 1))); s += mf.back(); } for (double& v : mf) v /= s; d1.resize(lp.size()); d2.resize(mf.size()); fourth.resize(48 * kSteps); setSquelch(.4); gate.slack = .03;
   }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
     std::vector<int> steps; unsigned reg = 0; auto put = [&](int b) { reg = reg << 1 | unsigned(b); int code = oddBits(reg & 31 & kShort.poly1) | oddBits(reg & 31 & kShort.poly2) << 1; steps.push_back((code + 2) & 3); };
-    for (int i = 0; i < 32; i++) put(0); for (unsigned char c : text) { if (starts) starts->push_back(int(steps.size()) * symlen); for (const char* b = psk_varicode_encode(c); *b; b++) put(*b - '0'); put(0); put(0); } for (int i = 0; i < 80; i++) put(0);                      // pushes the last letter out of the other end's decoder
+    for (int i = 0; i < 32 * 256 / symlen; i++) put(0); for (unsigned char c : text) { if (starts) starts->push_back(int(steps.size()) * symlen); for (const char* b = psk_varicode_encode(c); *b; b++) put(*b - '0'); put(0); put(0); } for (int i = 0; i < 80; i++) put(0);                      // pushes the last letter out of the other end's decoder
     std::vector<double> out; C a = 1; double ph = 0; for (int s : steps) { C next = a * std::polar(1.0, kTwoPi / 4 * s); for (int i = 0; i < symlen; i++) { double w = .5 + .5 * std::cos(kTwoPi / 2 * i / symlen); out.push_back(((a * w + next * (1 - w)) * std::polar(1.0, ph)).real()); ph = std::fmod(ph + kTwoPi * centre / kRate, kTwoPi); } a = next; }
     return out;
   }
@@ -165,12 +165,12 @@ class QpskModem : public Modem {
   void setSquelch(double x) override { gate.need = kLow + (1 - kLow) * (x - .2) / .7; }
   double tuned() const override { return freq; }
   double sure() const override { return active() ? proof : 0; }
-  static constexpr double kLow = .85;
+  static constexpr double kLow = .923;
 };
 
 // MT63: 64 tones at once, with every letter spread over all of them and several seconds.
 class Mt63Modem : public Modem {
-  const int width; const bool deep; const double centre; MT63rx rx; double proof = 0; std::string wait; bool open = false; double need = 0, quality = 0;
+  const int width; const bool deep; const double centre; MT63rx rx; double proof = 0; std::string wait; bool open = false; double need = 0, quality = 0; int after = 0;   // letters still to show once the signal has gone: they come out late
  public:
   Mt63Modem(int width_, bool deep_, double centre_) : width(width_), deep(deep_), centre(centre_) { rx.Preset(centre, width, deep, 16); if (rx.Preset(centre, width, deep, 16) < 0) throw std::runtime_error("modem setup failed"); setSquelch(.4); }
 #ifndef RX_ONLY
@@ -187,7 +187,7 @@ class Mt63Modem : public Modem {
     std::string out; doubts.clear();
     for (size_t i = 0; i < n; i += 512) {
       double_buff in; int len = int(std::min<size_t>(512, n - i)); in.EnsureSpace(len); std::copy(x + i, x + i + len, in.Data); in.Len = len; rx.Process(&in); quality = rx.SYNC_LockStatus() ? rx.FEC_SNR() : 0;
-      for (int j = 0; j < rx.Output.Len; j++) { int c = (unsigned char)rx.Output.Data[j]; if (quality < need || !rx.SYNC_LockStatus()) { proof = std::max(0.0, proof - .3); continue; } if (c == '\r') c = '\n'; if (c == '\n' || (c >= 32 && c < 127)) { out += char(c); doubts += quality < need * 1.5 ? '?' : '.'; proof = std::clamp(proof + (isalnum(c) || strchr(" .,?/-\n", c) ? .12 : -.4), 0.0, 3.0); } }
+      for (int j = 0; j < rx.Output.Len; j++) { int c = (unsigned char)rx.Output.Data[j]; if (quality >= need) after = 24; if (after <= 0) { proof = std::max(0.0, proof - .3); continue; } if (quality < need) after--; if (c == '\r') c = '\n'; if (c == '\n' || (c >= 32 && c < 127)) { out += char(c); doubts += quality < need * 1.5 ? '?' : '.'; proof = std::clamp(proof + (isalnum(c) || strchr(" .,?/-\n", c) ? .12 : -.4), 0.0, 3.0); } }
     }
     return out;
   }

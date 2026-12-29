@@ -357,4 +357,13 @@ inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) 
   throw std::runtime_error("unknown mode " + mode);
 }
 
+/** The width of a signal in this mode, in Hz: where 99% of its power is. */
+inline double span(const std::string& m) {
+  static const std::map<std::string, double> known = {{"PSK31", 45}, {"PSK63", 90}, {"PSK125", 180}, {"PSK250", 360}, {"PSK500", 720}, {"QPSK31", 45}, {"QPSK63", 90}, {"QPSK125", 180}, {"QPSK250", 360}, {"RTTY-45", 250}, {"RTTY-50", 250}, {"RTTY-75", 260}, {"JTTY", 125},
+    {"MFSK-4", 125}, {"MFSK-8", 250}, {"MFSK-11", 175}, {"MFSK-16", 250}, {"MFSK-22", 350}, {"MFSK-31", 255}, {"MFSK-32", 500}, {"MFSK-64", 1000}, {"MFSK-128", 2000}, {"THOR-4", 140}, {"THOR-5", 190}, {"THOR-8", 280}, {"THOR-11", 200}, {"THOR-16", 280}, {"THOR-22", 390}, {"THOR-25x4", 1750}, {"THOR-50x1", 900}, {"THOR-50x2", 1750}, {"THOR-100", 1800},
+    {"DominoEX-4", 140}, {"DominoEX-5", 190}, {"DominoEX-8", 280}, {"DominoEX-11", 200}, {"DominoEX-16", 285}, {"DominoEX-22", 390}, {"DominoEX-44", 1550}, {"DominoEX-88", 1600}};
+  auto k = known.find(m); if (k != known.end()) return k->second; if (m[0] == 'F') return 285; if (m[0] == 'I') return 380;
+  size_t cut = m.find(m[0] == 'M' ? '-' : '/'); return cut == std::string::npos ? 250 : atof(m.c_str() + cut + 1);
+}
+
 #include "scan.h"

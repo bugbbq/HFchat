@@ -111,6 +111,7 @@ class ToneEar {
   std::vector<double> lp; std::vector<C> line; size_t lineAt = 0; int count = 0; double nco = 0;
   std::vector<C> turn, spin; std::vector<C> sums; long samples = 0; long keep;   // running sums of the signal shifted by each bin
   std::vector<float> power; long hop = 0, due; int hops, off;                   // strengths by hop and bin
+  std::deque<int> used;                                                         // which tones were sent lately
   std::vector<double> comb, clear; double level = 0; long quiet = 0;
   float* row(long h) { return &power[size_t(h % hops) * bins]; }
   int wrap(int x, int m) const { x %= m; return x < 0 ? x + m : x; }
@@ -130,6 +131,12 @@ class ToneEar {
   }
   double hz(int bin) const { return (double(bin) / fine - .5 - spare - (t.count - 1) / 2.0) * t.step; }
   double offset() const { return (double(off) / fine - .5) * t.step; }
+  /** How far off the signal is in whole tones, going by the lowest and highest tone used lately; 0 if that isn't clear. */
+  double shift() const {
+    std::vector<int> n; n.resize(size_t(places())); for (int i : used) n[size_t(i)]++;
+    int lo = 0, hi = places() - 1; while (lo < hi && n[size_t(lo)] < 2) lo++; while (lo < hi && n[size_t(hi)] < 2) hi--;
+    return used.size() > 40 && std::abs(hi - lo - (t.count - 1)) < 2 ? (lo + hi) / 2.0 - spare - (t.count - 1) / 2.0 : 0;
+  }
   int resolution() const { return fine; }
   void feed(const double* x, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -165,8 +172,9 @@ class ToneEar {
       due += far ? late : (late > 0) - (late < 0); off += far ? high : (high > 0) - (high < 0);
       if (off < 0) off += fine; if (off >= fine) off -= fine;
     }
-    std::vector<double> e(size_t(places() + 1)); const float* p = row(due); double sum = 0, top = 0;
-    for (int i = 0; i <= places(); i++) { e[size_t(i)] = i * fine + off < bins ? p[i * fine + off] : 0; if (i < places()) { sum += e[size_t(i)]; top = std::max(top, e[size_t(i)]); } }
+    std::vector<double> e(size_t(places() + 1)); const float* p = row(due); double sum = 0, top = 0; int which = 0;
+    for (int i = 0; i <= places(); i++) { e[size_t(i)] = i * fine + off < bins ? p[i * fine + off] : 0; if (i < places()) { sum += e[size_t(i)]; if (e[size_t(i)] > top) { top = e[size_t(i)]; which = i; } } }
+    if (top > 6 * (sum - top) / (places() - 1)) { used.push_back(which); if (used.size() > 100) used.pop_front(); }
     double rest = (sum - top) / (places() - 1), k = 1.0 / 24; e.pop_back();
     noise += (rest - noise) * (noise > 1e-29 ? k : 1); signal += (std::max(0.0, top - rest) - signal) * k * 2;
     due += kHops; symbol(e, std::max({noise, rest, 1e-30}), top / (sum + 1e-30));
@@ -182,13 +190,16 @@ inline void likely(std::vector<double>& e, double noise, double signal) {
 class ToneModem : public Modem {
  protected:
   const Tones tones; const double centre; ToneEar ear; Gate gate; const double low, high; double proof = 0; bool marks = true, fresh = false; int flushed = 150;   // marks: this mode sends a mark at the start and end
+  int before = 0;
   void nonsense() { proof = std::max(0.0, proof - .5); gate.letter("", true, true); }
   void say(int c, bool weak = false) {
     if (c == 2 && marks) { gate.start(); fresh = true; return; } if (c == 4 && marks) { gate.end(flushed); return; }
     if (c == '\r') c = '\n'; if (fresh && c == '\n') return; fresh = false; if (c == 0 || c == 8) return; if ((c < 32 && c != '\n') || (c >= 127 && c < 160)) { nonsense(); return; }
     std::string s; if (c >= 160) { s += char(c < 192 ? 194 : 195); s += char(c < 192 ? c : c - 64); } else s += char(c);
     bool fine = c < 128 && (isalnum(c) || strchr(" .,?/-\n:'", c)); gate.letter(s, weak, !fine);
-    proof = std::clamp(proof + (gate.now() < low + (high - low) * .3 ? -.5 : fine ? .12 : -.4), 0.0, 3.0);
+    // Real words don't go from small letters straight to capitals or digits, as misread ones often do.
+    bool odd = islower(before) && (isupper(c) || isdigit(c)); before = c < 128 ? c : 0;
+    proof = std::clamp(proof + (gate.now() < low + (high - low) * .3 ? -.5 : fine && !odd ? .12 : -.4), 0.0, 3.0);
   }
  public:
   /** low and high: the gate's reading on noise, and on a clean signal. */
@@ -202,7 +213,7 @@ class ToneModem : public Modem {
   double steady() const override { return std::clamp(.2 + .7 * (gate.now() - low) / (high - low), 0.0, 1.0); }
   bool active() const override { return steady() > .4; }
   void setSquelch(double x) override { gate.need = low + (high - low) * (x - .2) / .7; }
-  double tuned() const override { return centre + ear.offset(); }
+  double tuned() const override { return centre + ear.offset() + ear.shift() * tones.step; }
   double sure() const override { return active() ? proof : 0; }
 };
 
@@ -321,7 +332,7 @@ class DominoModem : public ToneModem {
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
     std::vector<int> out; int tone = 0; auto send = [&](int v) { tone = (tone + 2 + v) % 18; out.push_back(tone); };
     auto letter = [&](int c, int second = 0) { const unsigned char* p = dominoex_varienc((unsigned char)c, second); send(p[0]); for (int i = 1; i < 3 && p[i] & 8; i++) send(p[i]); };
-    for (int i = 0; i < 1 + int(.4 / tones.symbol); i++) letter(0, 1);          // receivers need about a second to settle
+    for (int i = 0; i < 1 + int(1 / tones.symbol); i++) letter(0, 1);          // receivers need about a second to settle
     letter('\r'); letter(2); letter('\r');
     for (unsigned char c : text) { if (starts) starts->push_back(int(std::lround(out.size() * tones.symbol * kRate))); letter(c); }
     letter('\r'); letter(4); letter('\r'); for (int i = 0; i < 4; i++) letter(0, 1);

@@ -21,6 +21,22 @@ const slip = (a, b) => { const [s, l] = a.length < b.length ? [a, b] : [b, a]; r
 export const alike = (a, b) => near(a, b) || piece(a, b) || piece(b, a) || slip(a, b);
 const same = (a, b) => a === b || near(a, b) || piece(a, b) || piece(b, a);
 
+// FSQ messages begin "from:a1to text", where a1 is a check on the letters of the sender's callsign as written.
+export function check(text) { let v = 0; for (const c of text) { v ^= c.charCodeAt(0) & 255; for (let i = 0; i < 8; i++) v = (v << 1 ^ (v & 128 ? 7 : 0)) & 255; } return v.toString(16).padStart(2, '0'); }
+const spelled = new Map();                                     // FSQ programs may tell capitals and small letters apart, so keep a callsign as its owner writes it
+export const asWritten = call => spelled.get(call) ?? call.toLowerCase();
+function fsq(text, final) {
+  const out = [];
+  for (const m of text.matchAll(/([A-Za-z0-9/]{3,20}):([0-9a-f]{2})[ ]*([A-Za-z0-9/]*)/g)) {
+    if (!final && m.index + m[0].length === text.length) continue;
+    for (let n = 3; n <= m[1].length; n++) {                   // stray letters may stand before the callsign
+      const from = m[1].slice(-n), call = baseCall(from); if (!call || check(from) !== m[2]) continue;
+      if (from.length === call.length) spelled.set(call, from);
+      out.push({ at: m.index + m[1].length - n, to: new RegExp(`^${TOKEN}$`, 'i').test(m[3]) ? baseCall(m[3]) : null, from: call, cq: /^cqcqcq/i.test(m[3]) }); break;
+    }
+  }
+  return out;
+}
 // Every "[TO] DE FROM". While text is still arriving, a call at the very end may be incomplete, so it waits.
 function signed(text, final) {
   const re = new RegExp(`(?:${START}(${TOKEN})[\\s,.]+|(?:${START}CQ[\\s,.]+)+)?${START}DE\\s+(${TOKEN})${EDGE}`, 'g');
@@ -28,7 +44,7 @@ function signed(text, final) {
   const cq = new RegExp(`${START}(?:CQ[\\s,.]+(${TOKEN})${EDGE}(?![\\s,.]+DE\\s)|TU\\s+(${TOKEN})\\s+CQ${EDGE})`, 'g'), all = text.toUpperCase();
   return [...all.matchAll(re), ...all.matchAll(cq)].filter(m => final || m.index + m[0].length < text.length)
     .map(m => (m[0].match(/DE\s+\S+$/) ? { at: m.index, to: baseCall(m[1]), from: baseCall(m[2]) } : { at: m.index, to: null, from: baseCall(m[1] ?? m[2]) }))
-    .sort((a, b) => a.at - b.at);
+    .concat(fsq(text, final)).sort((a, b) => a.at - b.at);
 }
 /**
  * What a signal is doing, from its latest text: { kind, call, other }. kind is 'you' (calling the operator), 'cq', 'talk' (in
@@ -40,7 +56,7 @@ export function activity(text, mine = null) {
   if (mine && last.to === mine) return { kind: 'you', call, other: null };
   // "CQ POTA CQ POTA de W4XAB": CQ just before the signature, with nobody else's call between.
   const before = text.toUpperCase().slice(Math.max(0, last.at - 40), last.at + 12);
-  if (!last.to && /(?<![A-Z0-9])CQ(?![A-Z0-9])/.test(before)) return { kind: 'cq', call, other: null };
+  if (last.cq || !last.to && /(?<![A-Z0-9])CQ(?![A-Z0-9])/.test(before)) return { kind: 'cq', call, other: null };
   const other = last.to ?? all.map(s => s.from).filter(c => c !== call && c !== mine && !alike(c, call)).at(-1) ?? null;
   return { kind: 'talk', call, other: other && !same(other, call) ? other : null };
 }

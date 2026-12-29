@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readable, activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
+import { asWritten, check, readable, activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -82,3 +82,12 @@ test('what a signal is doing', () => {
   assert.equal(a('W4XAB de K1ABC hi'), 'me K1ABC W4XAB'); assert.equal(a('de W4XAB hi N0CALL'), 'talk W4XAB '); assert.equal(a('just some words'), 'unknown  '); assert.equal(addressed('W4XAB W4XAB de N0CALL hi'), 'W4XAB');
 });
 test('codes that are no letter are not shown', () => assert.equal(readable('aybe \ufffd\ufffdcan c\n WB7\u0010nK Gr\u00fc\u00dfe'), 'aybe can c\n WB7nK Gr\u00fc\u00dfe'));
+
+test('FSQ: who sent it and who it is for', () => {
+  assert.equal(check('123456789'), 'f4');                                                              // the usual test of this check code
+  const w = whose(`w4xab:${check('w4xab')}k1abc Hello there`, { mine: 'K1ABC' }); assert.equal(w.call, 'W4XAB'); assert.equal(w.me, false);
+  assert.equal(whose(`e aw4xab:${check('w4xab')}allcall Hi all`, {}).call, 'W4XAB'); assert.equal(whose('w4xab:zz Hello', {}).me, false);
+  assert.deepEqual(activity(`w4xab:${check('w4xab')}cqcqcq  `), { kind: 'cq', call: 'W4XAB', other: null }); assert.equal(activity(`w4xab:${check('w4xab')}k1abc hi `, 'K1ABC').kind, 'you');
+  assert.equal(addressed(`w4xab:${check('w4xab')}n0call hi`), 'N0CALL'); const mine = whose(`k1abc:${check('k1abc')}w4xab hi there`, { mine: 'K1ABC' }); assert.equal(mine.me, true); assert.equal(mine.call, 'W4XAB');
+  whose(`W9XYZ:${check('W9XYZ')}k1abc Hello`, {}); assert.equal(asWritten('W9XYZ'), 'W9XYZ'); assert.equal(asWritten('N0CALL'), 'n0call');
+});

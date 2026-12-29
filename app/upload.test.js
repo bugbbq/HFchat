@@ -13,6 +13,7 @@ async function site(t, answer) {
 }
 test('ADIF', () => {
   assert.equal(adif(C), '<CALL:5>W4XAB <QSO_DATE:8>20261228 <TIME_ON:6>235805 <QSO_DATE_OFF:8>20261229 <TIME_OFF:6>000900 <BAND:3>40m <FREQ:8>7.071500 <MODE:6>OLIVIA <SUBMODE:12>OLIVIA 8/250 <RST_SENT:3>599 <NAME:4>Jose <GRIDSQUARE:4>EM73 <COMMENT:10>fun <chat> <STATION_CALLSIGN:6>N0CALL <EOR>');
+  assert.deepEqual(['QPSK31', 'RTTY 45', 'MT63 1000L', 'MFSK 16', 'THOR 25x4', 'DominoEX 11', 'FSQ 4.5'].map(adifMode), [['PSK', 'QPSK31'], ['RTTY', null], ['MT63', null], ['MFSK', 'MFSK16'], ['THOR', 'THOR25X4'], ['DOMINO', 'DOM11'], ['MFSK', 'FSQCALL']]);
   assert.deepEqual([adifMode('PSK31'), adifMode('Contestia 8/500'), adifMode('JTTY')], [['PSK', 'PSK31'], ['CONTESTI', 'CONTESTI 8/500'], ['JTTY', null]]);
   assert.match(adifFile([C, C]), /<EOH>\n<CALL.*<EOR>\n<CALL.*<EOR>\n$/s);
 });

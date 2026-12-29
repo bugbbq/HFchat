@@ -18,8 +18,11 @@ class Scanner {
   double settle = 0;
   double now() const { return total / kRate; }
 
-  static double width(const std::string& m) { return m == "PSK31" ? 40 : m == "PSK63" ? 80 : m == "JTTY" ? 125 : m.find("500") != std::string::npos ? 500 : 250; }
-  static bool wide(const std::string& m) { return width(m) > 200; }
+  static double width(const std::string& m) { return m == "PSK31" ? 40 : m == "PSK63" ? 80 : m == "PSK125" ? 160 : span(m); }
+  static bool rtty(const std::string& m) { return m[0] == 'R'; }
+  static bool wide(const std::string& m) { return width(m) > 200 && !rtty(m); }
+  // How sure a receiver must be before it is believed. Those that read anything with tones in it as a kind of text need more.
+  static double bar(const std::string& m) { return m[0] == 'M' || m[0] == 'T' || m[0] == 'R' || m == "PSK125" ? 2 : m[0] == 'Q' ? 2.5 : 1; }
   void replay(Modem& m, double seconds, std::string& text) {
     long n = std::min<long>({long(seconds * kRate), total, kKeep}); std::vector<double> x(n);
     for (long i = 0; i < n; i++) x[i] = ring[(total - n + i) % kKeep];
@@ -80,12 +83,15 @@ class Scanner {
       ++spots; start("PSK31", p.hz, spots, 3);
       // An idling PSK63 signal is two steady tones, so the peak may be either edge of it.
       for (double off : {0., -31.25, 31.25}) start("PSK63", p.hz + off, spots, 3);
+      for (double off : {0., -62.5, 62.5}) start("PSK125", p.hz + off, spots, 3);
+      // RTTY is two tones, and this peak is one of them.
+      for (double off : {-85., 85.}) start("RTTY-45", p.hz + off, spots, 4);
       tried.push_back({p.hz, now() + 9, false}); narrow++;
     }
     if (now() > 6) for (const Peak& p : pick(31, 8, 1.2, slow)) {
       if (broad >= 4) break;
       if (recent(p.hz, true, 130) || taken(p.hz - 60, p.hz + 60)) continue;
-      ++spots; for (const char* m : {"Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500"}) start(m, p.hz, spots, 12);
+      ++spots; for (const char* m : {"Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500", "MFSK-16", "MFSK-32", "THOR-11", "THOR-16", "THOR-22"}) start(m, p.hz, spots, 12);
       tried.push_back({p.hz, now() + 20, true}); broad++;
     }
   }
@@ -95,15 +101,25 @@ class Scanner {
     return signals.back().get();
   }
   static std::string clean(std::string s) { for (char& c : s) if ((unsigned char)c < 32) c = ' '; return s; }
+  /** How far past its bar a trial is, or 0 if what it reads can't be right. */
+  double claimOf(const Trial& t) const {
+    // Two narrow signals side by side can pass for one PSK125 signal that sends only spaces.
+    if (t.mode == "PSK125" && std::count_if(t.text.begin(), t.text.end(), [](unsigned char c) { return isalnum(c); }) < 15) return 0;
+    if (t.mode == "PSK63" && t.rx->sure() >= 1) {                      // the middle of a PSK125 signal reads as PSK63
+      double in = 0, out = 0; int c = int(std::lround(t.rx->tuned() / kBin)); for (int i = 1; i < 26; i++) for (int j : {c - i, c + i}) if (j > 0 && j < kBins) (i * kBin < 47 ? in : out) += std::max(0.0, power[j] - base[j]);
+      if (out > .08 * in) return 0;
+    }
+    return t.rx->sure() / bar(t.mode);
+  }
   void judge() {
     std::vector<int> over;
     for (auto& t : trials) {
-      if (t.sig || t.rx->sure() < 1) continue;
-      bool best = true; for (auto& o : trials) if (o.spot == t.spot && o.rx->sure() > t.rx->sure()) best = false;
+      const double claims = t.sig ? 0 : claimOf(t); if (claims < 1) continue;
+      bool best = true; for (auto& o : trials) if (o.spot == t.spot && claimOf(o) > claims) best = false;
       if (!best || std::find(over.begin(), over.end(), t.spot) != over.end()) continue;
       double hz = t.rx->tuned();
       // A receiver beside a strong PSK signal can read it too, but there one half of the passband is far stronger.
-      if (!wide(t.mode)) {
+      if (!wide(t.mode) && !rtty(t.mode)) {
         int c = int(std::lround(hz / kBin)), n = int(t.width / 2 / kBin); double left = 0, right = 0;
         for (int i = 1; i <= n; i++) { left += power[std::max(0, c - i)]; right += power[std::min(kBins - 1, c + i)]; }
         if (std::max(left, right) > 8 * std::min(left, right)) continue;
@@ -158,10 +174,11 @@ class Scanner {
     const Signal* near = nullptr;
     for (auto& s : signals) if (s->mode != "Gone" && std::fabs(s->hz - hz) < std::max(20.0, width(s->mode) / 2) && (!near || std::fabs(s->hz - hz) < std::fabs(near->hz - hz))) near = s.get();
     if (near) { hz = near->hz; return near->mode; }
-    std::string best; double top = 1, at = hz;
-    for (const char* m : {"PSK31", "PSK63", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500"}) {
+    std::string best; double top = .99, at = hz;
+    for (const char* m : {"PSK31", "PSK63", "PSK125", "QPSK31", "RTTY-45", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500", "MFSK-16", "MFSK-32", "THOR-11", "THOR-16", "THOR-22"}) {
       auto rx = makeModem(m, hz); long n = std::min<long>(total, kKeep); std::vector<double> buf(1024); double peak = 0, tuned = hz;
       for (long i = 0; i + 1024 <= n; i += 1024) { for (int j = 0; j < 1024; j++) buf[j] = ring[(total - n + i + j) % kKeep]; rx->feed(buf.data(), 1024); if (rx->sure() > peak) { peak = rx->sure(); tuned = rx->tuned(); } }
+      if (peak < bar(m)) continue;
       if (peak > top) { top = peak; best = m; at = tuned; }
     }
     if (!best.empty()) hz = at;

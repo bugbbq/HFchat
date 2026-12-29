@@ -2,9 +2,9 @@
 
 Casual, messaging-style chat for amateur radio keyboard-to-keyboard modes. The working title in the app is HFchat.
 
-It reads PSK31, PSK63, JTTY, Olivia and Contestia from your radio's sound input, lists every station it finds on the band,
-and controls your radio through [Hamlib](https://hamlib.github.io), which comes with the Windows app. It sends all of those too. Sending has been used on the air in PSK31. In the other
-modes it has only been tested here, so start those with a dummy load.
+It reads and sends PSK, QPSK, JTTY, Olivia, Contestia, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and MT63, lists the stations it finds on the band,
+and controls your radio through [Hamlib](https://hamlib.github.io), which comes with the app. Sending has been used on the air in PSK31 and a few
+others. Most modes have only been tested on a computer, so start with a dummy load.
 
 - **On the band** lists who is calling you, who is calling CQ, and who is in conversation. **Respond** calls a station and starts a
   chat. **Listen in** shows what is being said, in other colours than your own chats, and sends nothing.
@@ -14,15 +14,27 @@ modes it has only been tested here, so start those with a dummy load.
 - **History**, also in the View menu, keeps everything read on the signals you picked, until you clear it.
 - A callsign that arrives cut short stays with the station you are working.
 
-## Use it on Windows
+## Get it
 
-1. Download `HFchat-0.10.0-windows.zip`, right-click it and choose **Extract All**.
-2. Open the `HFchat-win32-x64` folder and run `HFchat.exe`.
+Windows, Mac and Linux versions are under [Releases](https://github.com/bugbbq/HFchat/releases/latest), with a table that says which file is yours.
+
+1. On Windows, download the `windows-x64.zip` file, right-click it and choose **Extract All**.
+2. Open the folder it makes and run `HFchat.exe`.
 3. Click **Set your callsign** and enter it.
 4. In **Setup > Radio and sound**, choose your radio's sound input, or a practice recording to try it without a radio.
 5. Choose **Listen in** next to a station, or click a signal on the waterfall. The mode sets itself.
 
 Coming from Ragchew, the app's earlier name: close it first. HFchat brings its chats, log, keys and settings along at the first start.
+
+## Modes
+
+Click **Mode** and type part of a name, such as `thor22`. Each one shows its speed and how wide it is.
+
+- HFchat finds these by itself and names them on the waterfall: PSK31, PSK63, PSK125, RTTY 45, JTTY, MFSK 16 and 32, THOR 11, 16 and 22, Olivia 8/250,
+  8/500 and 16/500, and Contestia 8/250 and 8/500. For any other mode, choose it yourself, then click the middle of the signal.
+- RTTY sends 170 Hz shift with the higher tone as mark, from a radio in USB or DATA-U.
+- FSQ messages are addressed the way FSQCALL and fldigi do it. HFchat reads and sends messages; it doesn't answer FSQCALL's automatic commands.
+- Modes without calling frequencies of their own use the general digital spots.
 
 ## Connect the radio
 
@@ -30,7 +42,7 @@ In **Setup > Radio and sound**, under **Who connects to the radio?**:
 
 - **HFchat**: pick your radio, its serial port and speed, and press **Connect**. The FTdx10 shows up as two ports. Take the one named
   Enhanced, and use the speed set in the radio's CAT RATE menu. Other programs can share the radio while HFchat is open: in them,
-  choose Hamlib NET rigctl at `127.0.0.1:4532`. On Mac and Linux, install Hamlib first.
+  choose Hamlib NET rigctl at `127.0.0.1:4532`.
 - **Another program**: for when you start `rigctld` yourself. Only one of the two can use the serial port, so close that one before
   changing to HFchat.
 
@@ -39,7 +51,7 @@ In **Setup > Radio and sound**, under **Who connects to the radio?**:
 1. Connect a dummy load, and turn the radio's power down. Put the radio in DATA-U.
 2. In **Setup > Transmit**, turn on **Let HFchat transmit** and choose the sound output to the radio.
 3. Press **Send test**. Raise the sound level until the radio's ALC meter just begins to move, then back it off a little.
-4. Open a chat, type a message and press Enter. HFchat adds both callsigns. The letters are marked as they go out, and you can
+4. Open a chat, type a message and press Enter. HFchat adds both callsigns, except to macros, which go out just as written. The letters are marked as they go out, and you can
    keep typing: the transmission ends when it reaches the end of what you typed, or your time limit.
 
 While sending, the button you pressed becomes a red **Stop** button. It or the Escape key ends a transmission at once. HFchat also stops at the time limit you set, if it loses the
@@ -76,4 +88,5 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
 
 `ui/` is the window (React and [Mantine](https://mantine.dev), MIT licence). `engine/` is the C++ modem engine. After changing it, run `engine/build-wasm.sh` (needs Emscripten).
 It builds on fldigi's modem code, which is GPL-3.0 (`engine/vendor/fldigi/COPYING`).
-The Windows app includes Hamlib's own build of `rigctld`, fetched and checked by `app/hamlib.js`, with its licences beside it.
+The app includes a build of `rigctld`, made ready by `app/hamlib.js`, with its licences beside it.
+Putting a new version number in `package.json` on `main` makes a release for every system (`.github/workflows/release.yml`).

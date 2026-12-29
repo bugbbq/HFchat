@@ -13,8 +13,7 @@ extern "C" {
 int rx_open(const char* mode, double centre) {
   modem.reset();
   try { modem = makeModem(mode, centre); } catch (const std::exception&) { return 0; }
-  std::string m = mode; size_t cut = m.find('/');
-  wide = cut != std::string::npos ? atof(m.c_str() + cut + 1) * 1.12 : m == "PSK31" ? 62 : m == "PSK63" ? 125 : 160; meter = std::make_unique<SnrMeter>();
+  std::string m = mode; wide = m == "JTTY" ? 160 : m.find("PSK") != std::string::npos ? span(m) * 1.4 : m[0] == 'R' ? 280 : span(m) * 1.12; meter = std::make_unique<SnrMeter>();
   return 1;
 }
 double* rx_buffer() { return samples; }                 // room for 4096 samples

@@ -27,7 +27,7 @@ static void shape(Made& m) {
 static void sing(Made& m) {
   if (m.mode == "JTTY") { m.x = jtty::modulate(jtty::frames(m.pieces), m.hz); m.starts = jtty::starts(m.pieces, m.text.size()); return; }
   // Receivers average over several blocks, so the last one is the weakest. A blank one after the text protects its end.
-  int tones = 0; std::string t = m.text; if (sscanf(m.mode.c_str(), "%*[^-]-%d/", &tones) == 1) { size_t n = size_t(std::lround(std::log2(tones))); t.resize((t.size() + n - 1) / n * n + n, ' '); }
+  int tones = 0; std::string t = m.text; if (m.mode.find('/') != std::string::npos && sscanf(m.mode.c_str(), "%*[^-]-%d/", &tones) == 1) { size_t n = size_t(std::lround(std::log2(tones))); t.resize((t.size() + n - 1) / n * n + n, ' '); }
   m.starts.clear(); m.x = makeModem(m.mode, m.hz)->modulate(t, &m.starts); m.starts.resize(m.text.size());
 }
 extern "C" {

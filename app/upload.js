@@ -6,9 +6,16 @@ const SITES = { qrz: 'https://logbook.qrz.com/api', wrl: 'https://api.worldradio
 const AGENT = 'HFchat/0.8 (amateur radio digital chat)';
 const GRID = /^[A-R]{2}(\d{2}([A-X]{2}(\d{2})?)?)?$/i;
 
-/** ADIF's names for a mode: ["PSK", "PSK31"], ["OLIVIA", "OLIVIA 8/250"], ["CONTESTI", "CONTESTI 8/500"]. */
+/** ADIF's names for a mode: ["PSK", "PSK31"], ["OLIVIA", "OLIVIA 8/250"], ["CONTESTI", "CONTESTI 8/500"], ["THOR", "THOR22"]. */
 export function adifMode(mode) {
-  if (/^PSK\d+$/.test(mode)) return ['PSK', mode];
+  if (/^Q?PSK\d+$/.test(mode)) return ['PSK', mode];
+  const [name, speed] = mode.split(' ');
+  if (name === 'RTTY' || name === 'MT63') return [name, null];
+  if (name === 'MFSK') return ['MFSK', `MFSK${speed}`];
+  if (name === 'THOR') return ['THOR', `THOR${speed.toUpperCase()}`];
+  if (name === 'DominoEX') return ['DOMINO', `DOM${speed}`];
+  if (name === 'FSQ') return ['MFSK', 'FSQCALL'];
+  if (name === 'IFKP') return ['MFSK', null];                  // ADIF has no name for it
   const m = mode.match(/^(Olivia|Contestia) (.+)$/);
   if (m) { const base = m[1] === 'Olivia' ? 'OLIVIA' : 'CONTESTI'; return [base, `${base} ${m[2]}`]; }
   return [mode.toUpperCase(), null];

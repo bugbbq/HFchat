@@ -19,9 +19,9 @@ function open(o) {
   let text = '', marks = '', on = false;
   for (let i = Math.min(filled, Math.round((o.back ?? 30) * RATE)); i > 0;) {
     const from = (end - i + KEEP) % KEEP, size = Math.min(1024, i, KEEP - from);
-    const got = feed(past.subarray(from, from + size)); text += got.text; marks += got.marks; i -= size; listen();
-    if (on && !engine._rx_active()) { text += '\n'; marks += '.'; }                       // keep separate turns apart
-    on = !!engine._rx_active();
+    const got = feed(past.subarray(from, from + size)), now = !!engine._rx_active();
+    if (now && !on && text.trim()) { text += '\n'; marks += '.'; }                        // keep separate turns apart; the last letters of one come after it has ended
+    text += got.text; marks += got.marks; i -= size; listen(); on = now;
   }
   postMessage({ id: o.id, text, marks, heard: strength(), active: !!engine._rx_active() });
 }

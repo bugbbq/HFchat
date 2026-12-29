@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { check } from './calls.js';
 import { compose, cq, frame as around } from './wording.js';
 const frame = (typed, to, mine, mode) => compose(typed, { to, mine, mode }).text;
 test('adds both callsigns, once', () => {
@@ -21,4 +22,9 @@ test('what is shown around the message box is what goes out', () => {
     assert.equal(f.before.length + f.body + f.after.length, text.length); assert.ok(text.startsWith(f.before) && text.endsWith(f.after));
   }
   assert.deepEqual(around('', { to: 'W4XAB', mine: 'N0CALL', mode: 'PSK31' }), { before: 'W4XAB de N0CALL ', after: '', body: 1 });
+});
+test('RTTY has capitals and few signs', () => { assert.equal(cq('K1ABC', 'RTTY 45'), 'CQ CQ CQ DE K1ABC K1ABC K1ABC K'); assert.equal(frame('Hi Ruth, a=b @ 5% \u2026 ok', 'W4XAB', 'K1ABC', 'RTTY 45'), 'W4XAB DE K1ABC HI RUTH, A-B ? 5? ... OK K'); });
+test('FSQ is addressed the way FSQCALL reads it', () => {
+  assert.equal(frame('Hello', 'W4XAB', 'K1ABC', 'FSQ 4.5'), `k1abc:${check('k1abc')}w4xab Hello`); assert.equal(frame('Hello', null, 'K1ABC', 'FSQ 3'), `k1abc:${check('k1abc')}allcall Hello`); assert.match(cq('K1ABC', 'FSQ 3'), /^k1abc:[0-9a-f]{2}cqcqcq$/);
+  assert.equal(frame(cq('K1ABC', 'FSQ 3'), null, 'K1ABC', 'FSQ 3'), cq('K1ABC', 'FSQ 3'));
 });

@@ -11,7 +11,7 @@ import { Settings } from './Settings.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import { Thread } from './Thread.jsx';
 import { MacroEditor } from './Tools.jsx';
-import { BANDS, callingHz, mhz } from './modes.js';
+import { BANDS, callingHz, hasSpot, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { goTo, rx } from './receiver.js';
 import { ask, settings, useStore } from './store.js';
@@ -30,8 +30,8 @@ export function BandMenu() {
     <Menu position="bottom-start" width={250} shadow="md">
       <Menu.Target><Button variant="default" disabled={!on} loading={tuning} rightSection={<IconChevronDown size={16} stroke={1.5} />} aria-label={`${rig.band ?? 'Band'}, change band`}>{rig.band ?? 'Band'}</Button></Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>Go to the usual {mode} spot</Menu.Label>
-        {BANDS.map(b => { const f = callingHz(mode, b); return <Menu.Item key={b} disabled={!f} onClick={() => goTo(mode, b).catch(fail("The radio didn't move"))} leftSection={<Band band={b} w={56} />} rightSection={<Text size="sm" className="num">{f ? mhz(f) : 'none'}</Text>} />; })}
+        <Menu.Label>{BANDS.some(b => hasSpot(mode, b)) ? `Go to the usual ${mode} spot` : `${mode} has no spots of its own. These are the usual digital ones.`}</Menu.Label>
+        {BANDS.map(b => { const f = callingHz(mode, b); return <Menu.Item key={b} disabled={!f} onClick={() => goTo(mode, b).catch(fail("The radio didn't move"))} leftSection={<Band band={b} w={56} />} rightSection={<Text size="sm" className="num">{f ? mhz(f) : 'none'}</Text>}>{f && !hasSpot(mode, b) && BANDS.some(x => hasSpot(mode, x)) ? <Text size="xs" c="dimmed">digital</Text> : null}</Menu.Item>; })}
       </Menu.Dropdown>
     </Menu>);
 }

@@ -1,9 +1,10 @@
-import { Alert, Anchor, Badge, Button, Group, Progress, Select, Text } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Group, Progress, Text } from '@mantine/core';
 import { IconAlertTriangle, IconTarget } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
 import { BandMenu } from './App.jsx';
 import { chat, follow } from './messages.js';
-import { MODES, callingHz, mhz } from './modes.js';
+import { ModeSelect } from './ModeSelect.jsx';
+import { MODES, callingHz, hasSpot, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { SPAN, goTo, paint, pick, pickAt, rx, select } from './receiver.js';
 import { tx } from './transmit.js';
@@ -35,8 +36,8 @@ export function Receiver({ openSettings }) {
           <div><Text fw={600} size={on ? 'lg' : 'sm'} lh={1.3} className="num">{on ? `${(rig.freq / 1e6).toFixed(6)} MHz` : 'No radio connection'}</Text>
             <Text size="xs" c="dimmed" lh={1.3}>{!on ? rig.message : [rig.band ? '' : 'Outside the ham bands', rig.mode, /LSB/.test(rig.mode ?? '') ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ')}</Text></div></Group>
         <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} component="label" htmlFor="mode">Mode</Text>
-          <Select id="mode" size="sm" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => { select(m, hz); follow({ mode: m, hz }); }} />
-          {meet && (away ? <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {mode} spot, {mhz(meet)}</Button> : <Text size="sm" c="dimmed">On the {mode} spot</Text>)}</Group>
+          <ModeSelect id="mode" size="sm" w={170} value={mode} onChange={m => { select(m, hz); follow({ mode: m, hz: settings.get().hz }); }} />
+          {meet && (away ? <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {hasSpot(mode, rig.band) ? mode : 'digital'} spot, {mhz(meet)}</Button> : <Text size="sm" c="dimmed">On the {hasSpot(mode, rig.band) ? mode : 'digital'} spot</Text>)}</Group>
         <Badge variant="light" tt="none" color={sending ? 'red' : active || checking ? 'blue' : 'gray'}>{sending ? 'Sending' : checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
         <div className="snr" title="Signal-to-noise ratio, with the noise taken in 2500 Hz, as in WSJT-X"><Text size="xs" c="dimmed" lh={1.3}>{snr === null && last !== null ? 'Last signal' : 'Signal'}</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">{last === null ? 'None yet' : `${last} dB SNR`}</Text></div>
         <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : sending ? 'Not listening while you send' : note}</Text>

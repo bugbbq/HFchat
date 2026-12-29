@@ -92,7 +92,13 @@ Every transmission has a stop control and a time limit. Test receive first, then
   From a screen recording of a real contact: a long message was lost from its chat because the operator's callsign in it was misread (`whose`
   in `ui/src/calls.js`); short bursts of noise (`noise` in `ui/src/copy.js`) go to History only; a weak Olivia signal has 6 seconds to come
   back before its message ends; the station in the open chat stays "In your chat" when it can't be identified, and follows a change of mode.
+- 0.11.0: releases for Windows, Mac and Linux, built by `.github/workflows/release.yml` when the version in `package.json` is new.
+- 0.12.0: many more modes. `engine/tones.h` has the ones that send one tone at a time (THOR, MFSK, DominoEX, FSQ, IFKP) and `engine/more.h` RTTY, QPSK and
+  MT63. fldigi's letter tables and its MT63 code are used as they are; the rest is new. Each speed was read by fldigi and read from it, over a
+  virtual cable, except FSQ, IFKP, RTTY 50 and RTTY 75, which have only been checked against HFchat's own sound. `ui/src/modes.js` lists the modes, `span()` in
+  `engine/modem.h` their widths. The scanner knows only the common ones, because uncoded tone modes such as DominoEX and FSQ read each other's
+  signals as plausible text. Calling frequencies: FSQ's from its operating rules; modes without their own share Olivia's.
 
 ## Next
-1. First JTTY contact on the air.
-2. A Windows installer. RTTY and THOR. PSKReporter spots, off unless turned on.
+1. First JTTY contact on the air. FSQ with a real FSQCALL station.
+2. A Windows installer. RSID, which names a mode at the start of a transmission. PSKReporter spots, off unless turned on.
