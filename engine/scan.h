@@ -142,6 +142,11 @@ class Scanner {
       double in = 0, out = 0; int c = int(std::lround(t.rx->tuned() / kBin)); for (int i = 1; i < 26; i++) for (int j : {c - i, c + i}) if (j > 0 && j < kBins) (i * kBin < 47 ? in : out) += std::max(0.0, power[j] - base[j]);
       if (out > .08 * in) return 0;
     }
+    if (rtty(t.mode)) {                                                // one tone of an RTTY signal can pass for either tone of another
+      auto tone = [&](double hz) { double e = 0; int c = int(std::lround(hz / kBin)); for (int i = c - 5; i <= c + 5; i++) if (i > 0 && i < kBins) e += std::max(0.0, slow[i] - base[i]); return e; };
+      const double low = tone(t.rx->tuned() - 85), high = tone(t.rx->tuned() + 85);
+      if (std::min(low, high) < .06 * std::max(low, high)) return 0;
+    }
     return t.rx->sure() / bar(t.mode);
   }
   void judge() {

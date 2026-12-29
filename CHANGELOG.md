@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.2
+
+- The star on a favorite chat is golden yellow.
+- Chats can be reached in the smallest window too.
+- A strong RTTY station no longer gets a second label beside it.
+
 ## 0.13.1
 
 - The selection on the waterfall is orange, so it stands out from the signals.

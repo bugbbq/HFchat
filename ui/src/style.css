@@ -19,7 +19,7 @@ html,body,#root{height:100%}body{overflow:hidden}
 .sig[data-tuned=true],.sig[data-tuned=true] b{background:var(--mantine-primary-color-filled);border-color:var(--mantine-primary-color-filled);color:var(--mantine-color-white)}
 main{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
 nav{background:var(--pane);display:flex;flex-direction:column;min-height:0;border-right:var(--line)}
-.heard{flex:none;border-bottom:var(--line);padding:var(--mantine-spacing-md) 0}.chats{flex:1;min-height:0;display:flex;flex-direction:column;padding-top:var(--mantine-spacing-md)}
+.heard{flex:none;border-bottom:var(--line);padding:var(--mantine-spacing-md) 0}.chats{flex:1 0 190px;min-height:0;display:flex;flex-direction:column;padding-top:var(--mantine-spacing-md)}
 .head{padding:0 var(--mantine-spacing-md) var(--mantine-spacing-xs)}.list{padding:0 calc(var(--mantine-spacing-md) - var(--mantine-spacing-xs))}
 nav ul{list-style:none;margin:0;padding:0}.group{margin:0;padding:var(--mantine-spacing-xs) var(--mantine-spacing-xs) 4px}
 .station{padding:8px var(--mantine-spacing-xs);border-radius:var(--mantine-radius-sm);background:var(--card);border:var(--line);margin-bottom:6px}.station[data-tuned],.station[data-kind=you],.station[data-kind=with]{border-color:var(--mantine-primary-color-filled);box-shadow:inset 3px 0 var(--mantine-primary-color-filled)}
@@ -55,3 +55,7 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .sizes{max-height:calc(100vh - 16px);overflow-y:auto}@media(max-height:560px){.modes .mantine-Menu-item{padding-block:4px}}.back{padding:4px var(--mantine-spacing-md) var(--mantine-spacing-sm)}
 /* The one hint of the 8-bit look while it is off. */
 .pixels label{font-family:"Press Start 2P",monospace;font-size:12px;line-height:20px}.pixels input{border-radius:0}
+/* Gold is too pale on a light background by itself, so it gets a darker edge there. */
+.fav{flex:none;overflow:visible;color:#fcc419;stroke:light-dark(#a66300,transparent);stroke-width:2px;stroke-linejoin:round}
+/* In a short window the side column scrolls, so the chats can still be reached. */
+nav{overflow-y:auto}

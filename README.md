@@ -8,7 +8,7 @@
 
 [Download for Windows, Mac or Linux](https://github.com/bugbbq/HFchat/releases/latest) · [Get started](#get-it) · [What's new](CHANGELOG.md)
 
-<img src="docs/band.png" width="860" alt="HFchat with five stations named on the waterfall, a list of who is calling, and the text of the one being listened to">
+<img src="docs/band.webp" width="860" alt="HFchat with five stations named on the waterfall, a list of who is calling, and the text of the one being listened to">
 
 </div>
 
@@ -24,7 +24,7 @@ there's no second program to set up.
 
 | A chat | The mode menu | Dark |
 |---|---|---|
-| [<img src="docs/chat.png" alt="A chat with one station, with messages as bubbles">](docs/chat.png) | [<img src="docs/modes.png" alt="The mode menu, open at the versions of Olivia">](docs/modes.png) | [<img src="docs/dark.png" alt="The listening view in the dark color scheme">](docs/dark.png) |
+| [<img src="docs/chat.webp" alt="A chat with one station, with messages as bubbles">](docs/chat.webp) | [<img src="docs/modes.webp" alt="The mode menu, open at the versions of Olivia">](docs/modes.webp) | [<img src="docs/dark.webp" alt="The listening view in the dark color scheme">](docs/dark.webp) |
 
 <sub>The pictures show simulated signals and made-up callsigns.</sub>
 
