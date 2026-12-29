@@ -67,7 +67,8 @@ test('the separate program: if it is killed itself, another one releases the rad
 });
 test('real rigctld', { skip: spawnSync(FILE, ['--version']).error && 'Hamlib not installed' }, async t => {
   for (const extra of [[], ['--vfo']]) {
-    const port = 45420 + extra.length, d = spawn(FILE, ['-m', '1', '-P', 'RIG', '-T', '127.0.0.1', '-t', port, ...extra], { stdio: 'ignore' }); t.after(() => d.kill('SIGKILL')); await sleep(500);
+    const port = 45420 + extra.length, d = spawn(FILE, ['-m', '1', '-P', 'RIG', '-T', '127.0.0.1', '-t', port, ...extra], { stdio: 'ignore' }); t.after(() => d.kill('SIGKILL'));
+    const answers = () => new Promise(done => { const s = net.connect(port, '127.0.0.1', () => { s.destroy(); done(true); }).on('error', () => done(false)); }); for (let i = 0; i < 100 && !await answers(); i++) await sleep(100);
     const p = make(t, { port }, { timeoutMs: 2000 }), ask = async () => { const s = net.connect(port, '127.0.0.1'); s.write(`+t${extra.length ? ' currVFO' : ''}\n`); const [d] = await once(s, 'data'); s.destroy(); return /PTT: 1/.test(d); };
     await p.key(10); assert.equal(await ask(), true); await p.release('Stopped'); assert.equal(await ask(), false);
   }
