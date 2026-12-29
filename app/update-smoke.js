@@ -26,11 +26,12 @@ async function ask(code, patience = 5000) {
 }
 const say = what => { last = what; console.log(`${(process.uptime()).toFixed(0)}s ${what}`); };
 const wait = async (what, code, ok) => { say(what); for (;;) { const v = await ask(code); if (v !== null && ok(v)) return v; await sleep(500); } };
-await wait('starting the old version', 'hfchat.ask("version")', v => v.value === OLD); await ask(`localStorage.setItem('settings', '{"welcomed":true,"updates":false}')`); const gone = new Promise(r => app.on('exit', r));
+await wait('starting the old version', 'hfchat.ask("version")', v => v.value === OLD); // The page is loaded anew, or it could save its own settings over these. The welcome screen would then hold up the clearing away.
+await ask(`localStorage.setItem('settings', '{"welcomed":true,"updates":false}'); setTimeout(() => location.reload(), 50); 1`); await sleep(1500); await wait('past the welcome screen', '!!window.hfchat && JSON.parse(localStorage.settings).welcomed', v => v === true); const gone = new Promise(r => app.on('exit', r));
 say('getting the new version'); const got = await ask('hfchat.ask("getUpdate")', 100000); if (got?.value?.phase !== 'ready') fail(JSON.stringify(got)); const t = Date.now();
 say('changing over'); const went = await ask('hfchat.ask("applyUpdate")'); if (went?.error) fail(went.error); await gone;
 await wait('waiting for the new version', 'hfchat.ask("version")', v => v.value === version); const seconds = ((Date.now() - t) / 1000).toFixed(1);
 const radios = await ask('hfchat.ask("radios")'); if (!(radios?.value?.length > 200)) fail('its Hamlib is missing'); if (!mac && readFileSync(path.join(home, 'my notes.txt'), 'utf8') !== 'mine') fail("a file that isn't HFchat's was lost");
-say('clearing up'); let left; for (let i = 0; i < 60; i++) { await sleep(500); left = readdirSync(mac ? dir : home).filter(f => /^\.hfchat/i.test(f)); if (existsSync(path.join(data, 'update'))) left.push('update'); if (!left.length) break; } if (left.length) fail(`left behind: ${left}`);
+say('clearing up'); let left; for (let i = 0; i < 60; i++) { await sleep(500); left = readdirSync(mac ? dir : home).filter(f => /^\.hfchat/i.test(f)); if (existsSync(path.join(data, 'update'))) left.push('update'); if (!left.length) break; } if (left.length) fail(`left behind: ${left}, settings ${await ask('localStorage.settings')}`);
 const note = await ask('document.body.innerText.includes("HFchat is now version")'); if (!note) console.log('(The message about the new version had already gone.)');
 console.log(`It updated itself from ${OLD} to ${version}, closed for about ${seconds} seconds.`); await ask('hfchat.ask("quit")'); await sleep(1500); process.exit(0);
