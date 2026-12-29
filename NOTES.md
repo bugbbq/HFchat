@@ -117,3 +117,5 @@ Every transmission has a stop control and a time limit. Test receive first, then
   program as Node, waits for the old one to close, and moves things in place, or back. A Linux package goes through `pkexec dpkg`. `app/update-smoke.js` does it for real in every
   build. The Mac app isn't signed by a registered developer, so macOS may ask again for the microphone after an update.
   Licenses: `THIRD-PARTY.md`, with the rules for code by others.
+- 0.16.0: `app/conditions.js` reads hamqsl.com's `solarxml.php`, only when the band list opens and at most hourly, as its owner asks. `ui/src/sun.js` tells day from night. "Go back there" is
+  `backTo` in `ui/src/receiver.js`. Mantine stops a right click from reaching other open menus, hence `shown` in `ui/src/ChatMenu.jsx`. The 8-bit tune starts with .8 s of hiss too soft to hear, to wake the speakers.

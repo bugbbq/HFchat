@@ -8,9 +8,9 @@ import { doubtful } from './copy.js';
 import { framed } from './framing.js';
 import { TAGS, expand } from './macros.js';
 import { HEARD, carry, chat, open } from './messages.js';
-import { mhz } from './modes.js';
+import { MODES, mhz } from './modes.js';
 import { fail } from './notes.jsx';
-import { pick, rx, select } from './receiver.js';
+import { backTo, pick, rx, select } from './receiver.js';
 import { drafts } from './respond.js';
 import { details, sessions } from './sessions.js';
 import { ask, settings, useStore } from './store.js';
@@ -89,6 +89,9 @@ export function Composer({ to, openSettings }) {
   const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), ready = expand(value, facts(to)), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode }).text : '', long = time > s.limit;
   useEffect(() => { if (busy) return; let on = true; const w = setTimeout(async () => { const x = await measure(s.mode, full); if (on) setTime(x); }, 250); return () => { on = false; clearTimeout(w); }; }, [full, s.mode, busy]);
   const elsewhere = !busy && to && r.signals.filter(x => x.call === to && x.last > (changed.get(to) ?? 0)).sort((a, b) => b.last - a.last)[0], moved = elsewhere && (elsewhere.mode !== s.mode || Math.abs(elsewhere.hz - s.hz) > 25) ? elsewhere : null;
+  // Where this chat left off, if that isn't where the radio is now. While they are being heard, the line above says where instead.
+  const last = useStore(chat, c => (to && c.view === to ? c.thread.findLast(m => m.id !== c.live?.id && MODES[m.mode]) : null)), far = last?.freq && r.rig.status === 'connected' && Math.abs(last.freq - r.rig.freq) > 500;
+  const back = last && !busy && !elsewhere && (far || last.mode !== s.mode) ? { ...last, freq: r.rig.status === 'connected' ? last.freq : null } : null;
   const go = async (words, keep = '', canned = false, from = 'send') => {
     if (tx.get().phase !== 'idle' || !words.trim() || (words === value && long)) return;
     drafts.set({ [key]: keep }); const left = await send(words, to, key, canned, from); if (left) drafts.set({ [key]: [left, drafts.get()[key]].filter(Boolean).join(' ') });
@@ -119,6 +122,7 @@ export function Composer({ to, openSettings }) {
     <form onSubmit={e => { e.preventDefault(); fill(value, true, x => go(x === value ? value : x)); }}>
       {t.problem && <Alert color="red" icon={<IconAlertTriangle size={18} />} mb="xs" py="xs" withCloseButton closeButtonLabel="Dismiss" onClose={() => tx.set({ problem: '' })}>{t.problem}</Alert>}
       {to && <Sturdier to={to} busy={busy} />}
+      {back && <Text size="sm" mb="xs">Your last contact was {back.freq ? `on ${back.band ? `${back.band}, ` : ''}${mhz(back.freq)} MHz in ${back.mode}` : `in ${back.mode}`}. <Anchor component="button" type="button" size="sm" disabled={r.tuning} onClick={() => backTo(back).catch(fail("The radio didn't move"))}>Go back there</Anchor></Text>}
       {no ? <Group justify="space-between" mih={36}><Text size="sm">{no.why}.</Text>{no.setup && <Button size="xs" variant="default" onClick={() => openSettings(no.setup)}>Set up</Button>}</Group> : <>
         {moved && <Text size="sm" mb="xs">{to} is on {moved.mode} at {moved.hz} Hz, not where you're tuned. <Anchor component="button" type="button" size="sm" onClick={() => pick(moved)}>Go there</Anchor></Text>}
         <Group gap="xs" align="flex-end" wrap="nowrap">

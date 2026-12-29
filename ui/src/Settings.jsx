@@ -57,7 +57,8 @@ function General() {
     <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => { settings.set({ retro: e.currentTarget.checked }); e.currentTarget.checked ? jingle({ ...s, sending: tx.get().phase !== 'idle' }) : hush(); }} />
     <Checkbox label="Show callsigns and sign-offs in messages" description="Such as “W4XAB de K7XDE” and the k or sk at the end. They are always sent, whether you see them here or not." checked={s.signs} onChange={e => settings.set({ signs: e.currentTarget.checked })} />
     <Tidy /><Divider />
-    <Switch label="Tell me about new versions" description="When HFchat starts, it asks GitHub for the latest version number. Nothing about you is sent." checked={s.updates} onChange={e => settings.set({ updates: e.currentTarget.checked })} /></Stack>;
+    <Switch label="Tell me about new versions" description="When HFchat starts, it asks GitHub for the latest version number. Nothing about you is sent." checked={s.updates} onChange={e => settings.set({ updates: e.currentTarget.checked })} />
+    <Switch label="Show band conditions" description="When you open the list of bands, HFchat gets them from hamqsl.com, at most once an hour. Nothing about you is sent." checked={s.conditions} onChange={e => settings.set({ conditions: e.currentTarget.checked })} /></Stack>;
 }
 export function SoundSource() {
   const { inputs, source, note, warn } = useStore(rx, x => x);

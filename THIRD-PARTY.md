@@ -25,6 +25,11 @@ All of it is in `engine/vendor/fldigi/`, with the original notices. [SOURCE.md](
 | React, Mantine, Tabler Icons and what they need | MIT, BSD-3-Clause, 0BSD | Listed in full in the app's `licenses.md` |
 | The fonts Press Start 2P and VT323 | SIL Open Font License 1.1 | Only in 8-bit mode; also in `licenses.md` |
 
+## Data from the internet
+
+Band conditions come from the feed that Paul Herrman, N0NBH, offers at [hamqsl.com](https://www.hamqsl.com/solar.html). He asks programs to get it at most once an hour and to credit
+the site; HFchat does both. The data isn't part of HFchat.
+
 ## Written for HFchat
 
 Everything else, including the receivers and transmitters for PSK, QPSK, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and JTTY, the RSID reader, the scanner, the

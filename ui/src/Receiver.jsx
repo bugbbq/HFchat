@@ -8,7 +8,7 @@ import { MODES, callingHz, hasSpot, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { SPAN, goTo, paint, pick, pickAt, rx, select } from './receiver.js';
 import { tx } from './transmit.js';
-import { settings, useRetro, useStore } from './store.js';
+import { settings, useLook, useRetro, useStore } from './store.js';
 
 const pct = hz => `${hz / SPAN * 100}%`;
 // Labels that would overlap go on the next line down.
@@ -26,7 +26,7 @@ function Labels() {
 export function Receiver({ openSettings }) {
   const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
   const { note, warn, checking, rig, level, hidden, snr, last } = useStore(rx, s => s), active = useStore(chat, s => s.active), sending = useStore(tx, s => s.phase !== 'idle');
-  const retro = useRetro(); useEffect(() => paint(canvas.current, retro), [retro]);
+  const dark = useLook() === 'dark', retro = useRetro(); useEffect(() => paint(canvas.current, dark, retro), [dark, retro]);
   const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null, on = rig.status === 'connected', away = meet && Math.abs(rig.freq - meet) > 500;
   const keys = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d && e.target === e.currentTarget) { e.preventDefault(); select(mode, hz + d); } };
   return (

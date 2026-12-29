@@ -1,5 +1,15 @@
 # What's new
 
+## 0.16.0
+
+- **Band conditions** in the list of bands: good, fair or poor, for day or night where you are. They come from N0NBH at hamqsl.com, for 80 to 10 meters. HFchat gets them when you open the list,
+  at most once an hour. You can turn this off in **Setup > Look and chats**. Set your grid square in **Setup > Station** and HFchat goes by the sun where you are, not by the clock.
+- **Go back there**: when the radio is on another band or mode than your last contact in a chat, one click takes you back to that frequency and mode. Nothing is sent.
+- Right-clicking one chat after another no longer leaves the earlier menus open.
+- The marker on the waterfall is now pale blue, and in light mode the waterfall's background is navy.
+- The 8-bit tune should no longer lose its beginning. Many speakers sleep between sounds, so HFchat now wakes them first.
+- The clocks in the corner are a little bigger.
+
 ## 0.15.0
 
 - **HFchat can update itself.** When there's a new version, choose **Update now**. HFchat downloads it, checks it, and asks before it restarts. If anything goes wrong, the version you had

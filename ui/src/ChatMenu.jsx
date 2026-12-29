@@ -1,6 +1,6 @@
 import { ActionIcon, Autocomplete, Button, SimpleGrid, Group, Menu, Text, TextInput } from '@mantine/core';
 import { IconArrowForwardUp, IconDotsVertical, IconMoodSmile, IconStar, IconStarFilled, IconStarOff, IconTrash } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { baseCall } from './calls.js';
 import { chat, keep, mark, moveChat, open, removeChat } from './messages.js';
@@ -17,12 +17,15 @@ const Choices = ({ call, fav }) => (
     <Menu.Item leftSection={<IconArrowForwardUp size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'move', call })}>Move to another chat</Menu.Item>
     <Menu.Item color="red" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'delete', call })}>Delete chat</Menu.Item>
   </Menu.Dropdown>);
+// One of these menus is open at a time. Mantine keeps a right click on a chat from every other menu, so those are told with a click beside them.
+const shown = createStore({ id: null });
+const useOne = () => { const id = useId(), opened = useStore(shown, s => s.id === id); return { opened, onChange: on => (on ? (document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), shown.set({ id })) : shown.get().id === id && shown.set({ id: null })) }; };
 /** The "more" button for one chat. */
 export const ChatMenu = ({ call, fav, ...rest }) => (
-  <Menu position="bottom-end" shadow="md" width={220}>
+  <Menu {...useOne()} position="bottom-end" shadow="md" width={220}>
     <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`More for ${call}`} title="More" {...rest}><IconDotsVertical size={18} stroke={1.5} /></ActionIcon></Menu.Target><Choices call={call} fav={fav} /></Menu>);
 /** The same menu, where the mouse is, on a right click anywhere in its child. */
-export const ChatContext = ({ call, fav, children }) => (call ? <Menu shadow="md" width={220}><Menu.ContextMenu>{children}</Menu.ContextMenu><Choices call={call} fav={fav} /></Menu> : children);
+export const ChatContext = ({ call, fav, children }) => { const one = useOne(); return call ? <Menu {...one} shadow="md" width={220}><Menu.ContextMenu>{children}</Menu.ContextMenu><Choices call={call} fav={fav} /></Menu> : children; };
 /** A star that is always there on a favorite, and appears under the mouse on the others. */
 export const Star = ({ call, fav }) => {
   const what = fav ? 'Remove from favorites' : 'Add to favorites', Icon = fav ? IconStarFilled : IconStar;

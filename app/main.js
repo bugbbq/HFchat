@@ -12,6 +12,7 @@ import { Rig } from '../rig/rig.js';
 import { txProblem } from '../rig/bands.js';
 import { RadioServer } from './radio.js';
 import { Store } from './store.js';
+import { conditions } from './conditions.js';
 import { RELEASES, Updater, check } from './update.js';
 import { Transmitter } from './transmit.js';
 import { Uploader, adifFile, cloudAddress, sendUdp } from './upload.js';
@@ -87,7 +88,7 @@ const ASK = {
   tune: (freq, mode) => { if (tx.busy) throw new Error('HFchat is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
   log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')), stations: () => uploader.stations(key('cloudlog')),
   edit: what => { if (['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(what)) win?.webContents[what](); }, zoom: z => win?.webContents.setZoomFactor(Math.max(.7, Math.min(2, Number(z) || 1))),
-  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), update: () => check(app.getVersion()), canUpdate: () => updater.at.why ?? null, getUpdate: () => updater.prepare(), updateState: () => updater.state, stopUpdate: () => updater.stop(), updateResult: () => updater.result(),
+  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), conditions: () => conditions(), update: () => check(app.getVersion()), canUpdate: () => updater.at.why ?? null, getUpdate: () => updater.prepare(), updateState: () => updater.state, stopUpdate: () => updater.stop(), updateResult: () => updater.result(),
   applyUpdate: async () => { if (tx.busy) throw new Error('HFchat is sending. Wait until it has finished.'); const { relaunch } = await updater.apply(process.argv.slice(1)); if (relaunch) app.relaunch(); setTimeout(() => app.quit(), 100); }, download: () => shell.openExternal(RELEASES),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };

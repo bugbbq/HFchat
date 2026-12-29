@@ -153,18 +153,18 @@ async function findInputs() {
 }
 
 // ---- Waterfall
-// Mantine's blue, from the page's background up to the strongest signal.
-const COLORS = [[0, 20, 20, 20], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 192, 252], [1, 255, 255, 255]];
+// Mantine's blue, from the background up to the strongest signal. In light mode the background is navy.
+const DARK = [[0, 20, 20, 20], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 192, 252], [1, 255, 255, 255]], LIGHT = [[0, 27, 51, 80], [.3, 37, 82, 127], [.55, 63, 160, 243], [.8, 181, 223, 255], [1, 255, 255, 255]];
 // The 8-bit look has six flat colours, in blocks of 4 by 4.
-const FLAT = ['#000000', '#101040', '#0058d8', '#3cbcfc', '#f8b800', '#fcfcfc'], LEVELS = [90, 120, 155, 190, 225, 256];
+const FLAT = dark => [...(dark ? ['#000000', '#101040'] : ['#1b3350', '#20508c']), '#0058d8', '#3cbcfc', '#f8b800', '#fcfcfc'], LEVELS = [90, 120, 155, 190, 225, 256];
 const flat = list => { const rgb = list.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))); return Array.from({ length: 256 }, (_, i) => rgb[LEVELS.findIndex(l => i < l)]); };
 const ramp = STOPS => Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
 let db = null, floor = null; const power = new Float32Array(1200);
 /** Draws the waterfall on a canvas until the returned function is called. */
-export function paint(cv, retro = false) {
-  const shades = retro ? flat(FLAT) : ramp(COLORS), B = retro ? 4 : 1, seen = new Float32Array(cv.width / B); let turn = 0;
+export function paint(cv, dark, retro = false) {
+  const shades = retro ? flat(FLAT(dark)) : ramp(dark ? DARK : LIGHT), B = retro ? 4 : 1, seen = new Float32Array(cv.width / B); let turn = 0;
   const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, B);
-  g.fillStyle = retro ? FLAT[0] : '#141414'; g.fillRect(0, 0, W, cv.height);
+  g.fillStyle = dark ? (retro ? '#000' : '#141414') : '#1b3350'; g.fillRect(0, 0, W, cv.height);
   const timer = setInterval(() => {
     if (!node || !analyser || deafSince) return;               // while sending, the radio gives no picture of the band
     db ??= new Float32Array(analyser.frequencyBinCount); analyser.getFloatFrequencyData(db);
@@ -207,6 +207,12 @@ export async function goTo(mode, band) {
   rx.set({ tuning: true });
   const from = rx.get().rig.freq;
   try { await ask('tune', freq, 'PKTUSB'); select(mode, 1500); if (Math.abs(freq - from) < 20000) messages.follow({ mode, hz: 1500, freq }); } finally { rx.set({ tuning: false }); }
+}
+
+/** Goes back to where an earlier message was: its frequency, if the radio is connected, and its mode. */
+export async function backTo({ freq, mode, hz }) {
+  if (freq && rx.get().rig.status === 'connected') { rx.set({ tuning: true }); try { await ask('tune', freq, 'PKTUSB'); } finally { rx.set({ tuning: false }); } }
+  select(mode, hz || 1500);
 }
 
 export async function start() {

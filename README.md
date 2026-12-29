@@ -76,7 +76,7 @@ Pick one, or let HFchat follow your computer.
 
 - **Help getting started.** A short walkthrough sets up your callsign, sound and radio, and shows you around. Skip it if you like.
 - **Radio control built in**, through [Hamlib](https://hamlib.github.io).
-- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for new versions, which you can turn off. It gets one only when you say so, and installs it for you.
+- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for new versions and band conditions, which you can both turn off. It gets a new version only when you say so, and installs it for you.
 
 <sub>The signals, messages and log entries in the pictures are simulated. A few of the callsigns belong to friends of the project.</sub>
 
