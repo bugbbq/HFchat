@@ -52,7 +52,7 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .ghost{color:light-dark(#737373,#8f8f8f);text-indent:0}.ghost.first{position:absolute;white-space:pre}
 .level{position:relative}.level i{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--mantine-color-text)}
 .emoji{margin-right:6px}.pick{font-size:24px;line-height:1}.snr{min-width:84px}.end{margin-top:var(--mantine-spacing-xs)}
-.signs{font-size:var(--mantine-font-size-sm);color:light-dark(#686868,#a3a3a3)}.m[data-me] .signs{color:#e3effa}
+.signs{font-size:var(--mantine-font-size-sm);color:light-dark(#686868,#aaaaaa)}.m[data-me] .signs{color:#f1f8ff}
 .copy .ghost.out,.copy .ghost .out{color:inherit;background:light-dark(var(--mantine-color-gray-2),var(--mantine-color-dark-5))}
 .copy .out{color:var(--mantine-primary-color-light-color);background:var(--mantine-primary-color-light)}
 .chat{position:relative}.chat .row{padding-right:36px}.more.more{position:absolute;right:4px;top:50%;transform:translateY(-50%);opacity:0}.chat:hover .more,.more:focus-visible,.more[data-expanded]{opacity:1}
