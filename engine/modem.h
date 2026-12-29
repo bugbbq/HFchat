@@ -328,13 +328,32 @@ class PskModem : public Modem {
   std::string flush() override { std::string s; doubts.clear(); if (wasOpen) finish(s, true); return s; }
 };
 
+#include "tones.h"
+#include "more.h"
+
 inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) {
   int tones, bw;
   if (mode == "PSK31") return std::make_unique<PskModem>(centre, 1);
   if (mode == "JTTY") return std::make_unique<JttyModem>(centre);
-  if (mode == "PSK63") return std::make_unique<PskModem>(centre, 2);
+  for (int r = 2; r <= 16; r *= 2) if (mode == std::vector<std::string>{"PSK63", "PSK125", "PSK250", "PSK500"}[size_t(std::log2(r) - 1)]) return std::make_unique<PskModem>(centre, r);
+  for (int r = 1; r <= 8; r *= 2) if (mode == std::vector<std::string>{"QPSK31", "QPSK63", "QPSK125", "QPSK250"}[size_t(std::log2(r))]) return std::make_unique<QpskModem>(centre, r);
+  if (mode == "RTTY-45") return std::make_unique<RttyModem>(45.45, 170, centre);
+  if (mode == "RTTY-50") return std::make_unique<RttyModem>(50, 170, centre);
+  if (mode == "RTTY-75") return std::make_unique<RttyModem>(75, 170, centre);
+  char length = 0; if (sscanf(mode.c_str(), "MT63-%d%c", &bw, &length) == 2) return std::make_unique<Mt63Modem>(bw, length == 'L', centre);
   if (sscanf(mode.c_str(), "Olivia-%d/%d", &tones, &bw) == 2) return std::make_unique<MfskModem>(tones, bw, centre, false);
   if (sscanf(mode.c_str(), "Contestia-%d/%d", &tones, &bw) == 2) return std::make_unique<MfskModem>(tones, bw, centre, true);
+  // Names and numbers as in fldigi, whose sample rate for a mode is 8000, 11025, 12000 or 16000.
+  struct Mfsk { const char* name; double symbol; int bits, depth, preamble; };
+  for (const Mfsk& m : {Mfsk{"MFSK-4", 2048 / 8000., 5, 5, 107}, {"MFSK-8", 1024 / 8000., 5, 5, 107}, {"MFSK-11", 1024 / 11025., 4, 10, 107}, {"MFSK-16", 512 / 8000., 4, 10, 107}, {"MFSK-22", 512 / 11025., 4, 10, 107},
+                        {"MFSK-31", 256 / 8000., 3, 10, 107}, {"MFSK-32", 256 / 8000., 4, 10, 107}, {"MFSK-64", 128 / 8000., 4, 10, 180}, {"MFSK-128", 64 / 8000., 4, 20, 214}}) if (mode == m.name) return std::make_unique<MfskTones>(m.symbol, m.bits, m.depth, m.preamble, centre);
+  struct Step { const char* name; double symbol; int spread; bool strong; };
+  for (const Step& m : {Step{"THOR-4", 2048 / 8000., 2, false}, {"THOR-5", 2048 / 11025., 2, false}, {"THOR-8", 1024 / 8000., 2, false}, {"THOR-11", 1024 / 11025., 1, false}, {"THOR-16", 512 / 8000., 1, false}, {"THOR-22", 512 / 11025., 1, false},
+                        {"THOR-25x4", 320 / 8000., 4, true}, {"THOR-50x1", 160 / 8000., 1, true}, {"THOR-50x2", 160 / 8000., 2, true}, {"THOR-100", 80 / 8000., 1, true}}) if (mode == m.name) return std::make_unique<ThorModem>(m.symbol, m.spread, m.strong, centre);
+  for (const Step& m : {Step{"DominoEX-4", 2048 / 8000., 2}, {"DominoEX-5", 2048 / 11025., 2}, {"DominoEX-8", 1024 / 8000., 2}, {"DominoEX-11", 1024 / 11025., 1}, {"DominoEX-16", 512 / 8000., 1}, {"DominoEX-22", 512 / 11025., 1},
+                        {"DominoEX-44", 256 / 11025., 2}, {"DominoEX-88", 128 / 11025., 1}}) if (mode == m.name) return std::make_unique<DominoModem>(m.symbol, m.spread, centre);
+  struct Fsq { const char* name; double symbol; bool ifkp; };                    // FSQ's speeds are nominal: "4.5" sends 3.9 tones a second
+  for (const Fsq& m : {Fsq{"FSQ-2", 6144 / 12000., false}, {"FSQ-3", 4096 / 12000., false}, {"FSQ-4.5", 3072 / 12000., false}, {"FSQ-6", 2048 / 12000., false}, {"IFKP-0.5", 8192 / 16000., true}, {"IFKP-1", 4096 / 16000., true}, {"IFKP-2", 2048 / 16000., true}}) if (mode == m.name) return std::make_unique<FsqModem>(m.symbol, 3 * (m.ifkp ? 16000 : 12000) / 4096., m.ifkp, centre);
   throw std::runtime_error("unknown mode " + mode);
 }
 
