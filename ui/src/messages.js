@@ -142,5 +142,12 @@ export async function discard(id) { await ask('remove', id); refresh(); }
 export async function removeChat(call) { if (live?.call === call) { live = null; show(); } await ask('removeChat', call); if (chat.get().view === call) open(HEARD); else refresh(); }
 export async function clearUnsorted() { if (live && !kept(live.call)) { live = null; show(); } chat.set({ practice: [] }); await ask('removeUnsorted'); refresh(); }
 
+/** Deletes messages older than the operator chose, if they did. */
+export async function tidy() {
+  const { tidy: days } = settings.get(); if (!days) return;
+  if (await ask('expire', days)) { const { view, chats } = chat.get(); await refresh(); if (chats.some(c => c.call === view) && !kept(view)) open(HEARD); }
+}
+setTimeout(() => { tidy().catch(() => {}); setInterval(() => tidy().catch(() => {}), 1800000); }, 3000);
+
 window.addEventListener('focus', () => { const { view } = chat.get(); if (view !== HEARD && view !== ALL) ask('seen', view).then(refresh); });
 window.addEventListener('beforeunload', () => { if (live) store(live); });

@@ -1,7 +1,7 @@
 // Works out who sent a piece of received text. Hams sign as "THEIRCALL DE MYCALL", so the call after DE is
 // the sender. When that isn't clear the answer is a guess for the person to confirm, never a decision.
 const CALL = '(?:[A-Z]{1,2}|[0-9][A-Z]|[A-Z][0-9])[0-9]{1,3}[A-Z]{1,4}';
-const TOKEN = `(?:[A-Z0-9]{1,4}/)?${CALL}(?:/[A-Z0-9]{1,4})*`;
+export const TOKEN = `(?:[A-Z0-9]{1,4}/)?${CALL}(?:/[A-Z0-9]{1,4})*`;
 const EDGE = '(?![A-Z0-9/])', START = '(?<![A-Z0-9/])';
 
 /** W4XAB for "w4xab", "W4XAB/P" or "VE3/W4XAB"; null if there is no callsign in it. */

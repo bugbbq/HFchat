@@ -5,8 +5,8 @@ import path from 'node:path';
 import { packager } from '@electron/packager';
 import { addHamlib } from './hamlib.js';
 const [platform = 'win32', arch = 'x64'] = process.argv.slice(2);
-const KEEP = [/^\/ui(\/|$)/, /^\/package\.json$/, /^\/app(\/|$)/, /^\/rig(\/|$)/, /^\/engine(\/|$)/];     // engine source goes along, as the GPL asks
-const DROP = /^\/ui\/public|^\/engine\/(build(\/|$)|samples)|\.test\.js$|^\/app\/((package|hamlib|smoke|deb)\.js$|icon(\/|$))/;
+const KEEP = [/^\/ui(\/|$)/, /^\/(package\.json|LICENSE|THIRD-PARTY\.md)$/, /^\/app(\/|$)/, /^\/rig(\/|$)/, /^\/engine(\/|$)/];     // engine source goes along, as the GPL asks
+const DROP = /^\/ui\/public|^\/engine\/(build(\/|$)|samples)|\.test\.js$|^\/app\/((package|hamlib|smoke|update-smoke|deb)\.js$|icon(\/|$))/;
 const [out] = await packager({
   dir: '.', out: 'dist', overwrite: true, name: 'HFchat', platform, arch, prune: false, asar: false, icon: 'app/icon/icon', appBundleId: 'com.bugbbq.hfchat',
   ignore: p => p !== '' && (!KEEP.some(k => k.test(p)) || DROP.test(p)),

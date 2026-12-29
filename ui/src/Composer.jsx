@@ -5,6 +5,7 @@ import { Dialog, dialogs } from './Dialog.jsx';
 import { TxButton } from './TxButton.jsx';
 import { Tools, ToolsButton } from './Tools.jsx';
 import { doubtful } from './copy.js';
+import { framed } from './framing.js';
 import { TAGS, expand } from './macros.js';
 import { HEARD, carry, chat, open } from './messages.js';
 import { mhz } from './modes.js';
@@ -29,7 +30,10 @@ export function OnAir() {
  * The message box. While its message is being sent, the callsigns HFchat adds show faintly around the text, what is out so far
  * is marked (`out` letters in all, `sent` of the typed ones), and what is still to come can be changed.
  */
-function Box({ value, sent, out, live, around, onSend, ...rest }) {
+function Box({ value, sent, out, live, around, canned = 0, onSend, ...rest }) {
+  // In a call or macro HFchat wrote itself, the callsigns are part of the text, so they are found in it.
+  const [a, b] = canned ? framed(value.slice(0, canned)) : [0, value.length], edges = [...new Set([0, a, b, canned || value.length, Math.min(sent ?? 0, value.length), value.length])].sort((x, y) => x - y);
+  const pieces = edges.slice(1).map((end, i) => ({ text: value.slice(edges[i], end), faint: canned > 0 && end <= canned && (end <= a || edges[i] >= b), out: end <= sent }));
   const area = useRef(), copy = useRef(), ghost = useRef(), { before, after, body } = around ?? { before: '', after: '', body: 0 }, tail = Math.max(0, out - before.length - body);
   // The marked copy lies exactly over the real text, which is made see-through but keeps its cursor.
   useLayoutEffect(() => {
@@ -43,7 +47,7 @@ function Box({ value, sent, out, live, around, onSend, ...rest }) {
       <Textarea ref={area} autosize minRows={1} maxRows={6} maxLength={2000} value={value} aria-label="Message" {...rest} onScroll={() => { if (copy.current) copy.current.scrollTop = area.current.scrollTop; }}
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend(); } }} />
       <div className="copy" ref={copy} aria-hidden="true"><span className="ghost first" ref={ghost}><span className="out">{before.slice(0, out)}</span>{before.slice(out)}</span>
-        {live && <><span className="out">{value.slice(0, sent)}</span>{value.slice(sent)}<span className="ghost"><span className="out">{after.slice(0, tail)}</span>{after.slice(tail)}</span></>}{'\u200b'}</div>
+        {live && <>{pieces.map((p, i) => <span key={i} className={[p.faint && 'ghost', p.out && 'out'].filter(Boolean).join(' ') || undefined}>{p.text}</span>)}<span className="ghost"><span className="out">{after.slice(0, tail)}</span>{after.slice(tail)}</span></>}{'\u200b'}</div>
     </div>);
 }
 // What is known about a contact, for variables in macros. Reports count only from the current session.
@@ -118,7 +122,7 @@ export function Composer({ to, openSettings }) {
       {no ? <Group justify="space-between" mih={36}><Text size="sm">{no.why}.</Text>{no.setup && <Button size="xs" variant="default" onClick={() => openSettings(no.setup)}>Set up</Button>}</Group> : <>
         {moved && <Text size="sm" mb="xs">{to} is on {moved.mode} at {moved.hz} Hz, not where you're tuned. <Anchor component="button" type="button" size="sm" onClick={() => pick(moved)}>Go there</Anchor></Text>}
         <Group gap="xs" align="flex-end" wrap="nowrap">
-          <Box value={value} live={live} sent={t.sent} out={t.out} around={around} onChange={e => { const v = e.currentTarget.value; live ? type(v) : drafts.set({ [key]: v }); }} onSend={() => !busy && fill(value, true, x => go(x === value ? value : x))} placeholder={to ? 'Type a message' : 'Message anyone listening'} />
+          <Box value={value} live={live} sent={t.sent} out={t.out} around={around} canned={live ? t.canned : 0} onChange={e => { const v = e.currentTarget.value; live ? type(v) : drafts.set({ [key]: v }); }} onSend={() => !busy && fill(value, true, x => go(x === value ? value : x))} placeholder={to ? 'Type a message' : 'Message anyone listening'} />
           {!to && (!busy || t.from === 'cq') && <TxButton from="cq" w={104} px="xs" variant="default" onClick={() => go(cq(s.call, s.mode), draft, true, 'cq')}>Call CQ</TxButton>}
           {busy && t.from !== 'cq' ? <StopButton w={104} px="xs" /> : <Button type="submit" w={104} px="xs" leftSection={<IconSend size={16} stroke={1.5} />} disabled={busy || long || !full}>Send</Button>}</Group></>}
       <Group justify="space-between" mt={6} gap="xs" wrap="nowrap">

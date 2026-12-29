@@ -16,7 +16,7 @@
 [data-retro] .m .line p{margin:2px;box-shadow:var(--pix)}[data-retro] .m{padding-block:2px}[data-retro] .copy .out{background:none;text-decoration:underline 2px}
 [data-retro] .fall canvas{image-rendering:pixelated}[data-retro] .hz{font-family:var(--px);font-size:8px;line-height:12px}
 [data-retro] .mantine-Slider-thumb{border-radius:0;border:2px solid var(--ink);background:#d82800}[data-retro] .mantine-Switch-thumb,[data-retro] .mantine-Switch-track{border-radius:0}
-[data-retro] .row[aria-current=true] .name::before{content:"\25B6";font-size:10px;margin-right:6px}
+[data-retro] .chat[data-on] .name::before{content:"\25B6";font-size:10px;margin-right:6px}
 [data-retro] .m[data-live] .line p::after{content:"\2588"}
 @media(prefers-reduced-motion:no-preference){[data-retro] .m[data-live] .line p::after{animation:blink 1s steps(2,jump-none) infinite}@keyframes blink{to{opacity:0}}}
 [data-retro] .modes .mantine-Menu-item:is(:hover,:focus,[data-hovered],[aria-expanded=true]) p{color:var(--mantine-color-text)}

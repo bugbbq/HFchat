@@ -69,6 +69,10 @@ jobs:
             darwin) node ../../app/smoke.js HFchat.app/Contents/MacOS/HFchat ../start.png ;;
             *) xvfb-run -a node ../../app/smoke.js ./HFchat ../start.png ;;
           esac
+      - name: Have it update itself
+        run: |
+          case "${{ matrix.platform }}" in linux) x="xvfb-run -a" ;; esac
+          $x node app/update-smoke.js "dist/HFchat-${{ matrix.platform }}-${{ matrix.arch }}"
       - name: Pack
         if: needs.version.outputs.fresh == 'true'
         run: |
@@ -109,4 +113,8 @@ jobs:
           test -s notes.md
           printf '\n' >> notes.md && sed -n '/^<!-- downloads -->/,$p' .github/downloads.md | tail -n +2 >> notes.md
           rm -rf out/picture-*
+          # Hamlib's licenses ask for its source to be where the program is. Same file and hash as in app/hamlib.js.
+          h=$(sed -n "s/^const VERSION = '\([^']*\)'.*/\1/p" app/hamlib.js); sum=$(sed -n "s/.*SOURCE = \[[^,]*, '\([0-9a-f]*\)'.*/\1/p" app/hamlib.js); mkdir out/source
+          curl -fsSL --retry 3 -o "out/source/source-hamlib-$h.tar.gz" "https://github.com/Hamlib/Hamlib/releases/download/$h/hamlib-$h.tar.gz"
+          echo "$sum  out/source/source-hamlib-$h.tar.gz" | sha256sum -c
           gh release create "v$V" out/*/* --title "HFchat $V" --notes-file notes.md --target "$GITHUB_SHA"

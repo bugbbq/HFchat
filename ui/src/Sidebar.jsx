@@ -1,8 +1,9 @@
 import { ActionIcon, Badge, Button, Group, ScrollArea, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
-import { IconEar, IconPlus, IconSearch, IconStarFilled } from '@tabler/icons-react';
+import { IconEar, IconPlus, IconSearch } from '@tabler/icons-react';
 import { TxButton } from './TxButton.jsx';
-import { ChatMenu, newChat } from './ChatMenu.jsx';
+import { ChatContext, ChatMenu, Star, newChat } from './ChatMenu.jsx';
 import { readable } from './calls.js';
+import { said } from './framing.js';
 import { ALL, HEARD, chat, open, search } from './messages.js';
 import { rx } from './receiver.js';
 import { listenIn, openChat, respond } from './respond.js';
@@ -40,17 +41,18 @@ function Heard() {
     </section>);
 }
 export function Sidebar() {
-  const { chats, hits, words, view } = useStore(chat, s => s), shown = chats.filter(c => !hits || hits.includes(c.call));
+  const { chats, hits, words, view } = useStore(chat, s => s), shown = chats.filter(c => !hits || hits.includes(c.call)), signs = useStore(settings, s => s.signs);
   return (
     <nav aria-label="Stations and chats"><Heard />
       <section className="chats" aria-label="Chats">
         <Group justify="space-between" className="head"><Title order={2} size="sm">Chats</Title><ActionIcon size="sm" variant="subtle" aria-label="New chat" title="New chat" onClick={newChat}><IconPlus size={18} stroke={1.5} /></ActionIcon></Group>
         {(chats.length > 0 || words) && <TextInput mx="md" mb="xs" size="sm" value={words} onChange={e => search(e.currentTarget.value)} leftSection={<IconSearch size={16} stroke={1.5} />} placeholder="Search chats" aria-label="Search calls and messages" />}
         <ScrollArea flex={1} scrollbars="y" type="auto"><div className="list">
-          {shown.map(c => { const w = c.t && when(c.t); return <div className="chat" key={c.call}>
-            <UnstyledButton className="row" aria-current={view === c.call} onClick={() => open(c.call)}>
-              <Group justify="space-between" gap="xs" wrap="nowrap"><Group gap="xs" wrap="nowrap"><Text size="sm" fw={600} className="name" truncate>{c.emoji && <span className="emoji">{c.emoji}</span>}{c.call}</Text>{c.fav ? <IconStarFilled className="fav" size={14} role="img" aria-label="Favorite" /> : null}{c.unread ? <Badge size="sm" circle={c.unread < 10} aria-label={`${c.unread} new`}>{c.unread}</Badge> : null}</Group><Text size="xs" c="dimmed" className="num">{w ? (w.day === 'Today' ? w.time : w.day) : ''}</Text></Group>
-              <Text size="xs" c="dimmed" truncate>{c.text ? (c.me ? 'You: ' : '') + readable(c.text.replace(/\s+/g, ' ')) : 'No messages yet'}</Text></UnstyledButton><ChatMenu call={c.call} fav={c.fav} className="more" /></div>; })}
+          {shown.map(c => { const w = c.t && when(c.t), on = view === c.call; return <ChatContext key={c.call} call={c.call} fav={c.fav}><div className="chat" data-on={on || undefined}>
+            <UnstyledButton className="over" aria-current={on} aria-labelledby={`chat-${c.call} text-${c.call}`} onClick={() => open(c.call)} />
+            <div className="row">
+              <Group justify="space-between" gap="xs" wrap="nowrap"><Group gap={6} wrap="nowrap"><Text size="sm" fw={600} c="bright" className="name" id={`chat-${c.call}`} truncate>{c.emoji && <span className="emoji">{c.emoji}</span>}{c.call}</Text><Star call={c.call} fav={c.fav} />{c.unread ? <Badge size="sm" circle={c.unread < 10} aria-label={`${c.unread} new`}>{c.unread}</Badge> : null}</Group><Text size="xs" c="dimmed" className="num">{w ? (w.day === 'Today' ? w.time : w.day) : ''}</Text></Group>
+              <Text size="xs" c="dimmed" id={`text-${c.call}`} truncate>{c.text ? (c.me ? 'You: ' : '') + readable((signs ? c.text : said(c.text)).replace(/\s+/g, ' ')) : 'No messages yet'}</Text></div><ChatMenu call={c.call} fav={c.fav} className="more" /></div></ChatContext>; })}
           {!shown.length && <Text size="sm" c="dimmed" px="xs">{words.trim() ? 'No chats match that search.' : 'Respond to a station above, or add one with +. Only stations you choose appear here.'}</Text>}</div>
         </ScrollArea>
       </section></nav>);

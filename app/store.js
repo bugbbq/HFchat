@@ -5,6 +5,8 @@ const SENT = ['qrz', 'wrl', 'cloudlog', 'log4om', 'udp'];
 const text = (v, max) => (v === null || v === undefined ? null : String(v).slice(0, max));
 const number = v => (Number.isFinite(v) ? v : null);
 
+const before = (days, now) => { if (!Number.isInteger(days) || days < 1 || days > 36500) throw new Error('Choose how long to keep messages'); return now - days * 86400000; };
+
 export class Store {
   constructor(file) {
     this.db = new DatabaseSync(file);
@@ -43,6 +45,8 @@ export class Store {
       remove: q('DELETE FROM messages WHERE id = ?'),
       removeChat: q('DELETE FROM messages WHERE call = ?'),
       removeUnsorted: q('DELETE FROM messages WHERE call IS NULL OR call NOT IN (SELECT call FROM chats)'),
+      old: q('SELECT count(*) AS n FROM messages WHERE t < ?'), expire: q('DELETE FROM messages WHERE t < ?'),
+      empty: q('DELETE FROM chats WHERE NOT fav AND t < ? AND call NOT IN (SELECT call FROM messages WHERE call IS NOT NULL)'),
       log: q(`INSERT INTO contacts (call, t_on, t_off, freq, band, mode, rst_sent, rst_rcvd, name, qth, grid, notes, my_call, my_grid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       contacts: q('SELECT * FROM contacts ORDER BY t_on DESC'),
       contact: q('SELECT * FROM contacts WHERE id = ?'),
@@ -69,6 +73,13 @@ export class Store {
   remove(id) { this.q.remove.run(text(id, 64)); }
   removeChat(call) { this.drop(call); this.q.removeChat.run(text(call, 16)); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
   removeUnsorted() { this.q.removeUnsorted.run(); this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); }
+  /** How many messages are older than this many days. */
+  expiring(days, now = Date.now()) { return this.q.old.get(before(days, now)).n; }
+  /** Deletes them, and the chats that leaves empty, except favourites. The log of contacts is never touched. Returns how many messages and chats went. */
+  expire(days, now = Date.now()) {
+    const t = before(days, now), n = Number(this.q.expire.run(t).changes) + Number(this.q.empty.run(t).changes);
+    if (n) this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); return n;
+  }
   /** Saves a contact and returns it. The columns in SENT are null until sent there, then 'sent' or the reason it failed. */
   log(c) {
     for (const k of ['call', 'mode', 'my_call']) if (!text(c[k], 16)?.trim()) throw new Error(`The contact has no ${k === 'my_call' ? 'callsign for you' : k === 'call' ? 'callsign' : 'mode'}`);

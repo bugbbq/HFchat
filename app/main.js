@@ -1,6 +1,7 @@
 // HFchat desktop app. The window's page may use the radio's sound input and output, and its own files. It has no network
 // access. It can ask to transmit, which is checked here and carried out by a separate program (rig/ptt.js) with its own time limit. This file goes online only to
-// send a logged contact, check a key, or list logbooks, when the operator asks (upload.js), and to look for a new version (update.js), which can be turned off.
+// send a logged contact, check a key, or list logbooks, when the operator asks (upload.js), and to look for a new version (update.js), which can be turned off, and
+// to get that version when the operator asks.
 import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme, net, protocol, safeStorage, session, shell } from 'electron';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { Rig } from '../rig/rig.js';
 import { txProblem } from '../rig/bands.js';
 import { RadioServer } from './radio.js';
 import { Store } from './store.js';
-import { RELEASES, check } from './update.js';
+import { RELEASES, Updater, check } from './update.js';
 import { Transmitter } from './transmit.js';
 import { Uploader, adifFile, cloudAddress, sendUdp } from './upload.js';
 
@@ -29,7 +30,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 app.commandLine.appendSwitch('disable-component-update');  // no downloads in the background
 
-let win = null, rig = null, store = null;
+let win = null, rig = null, store = null, updater = null;
 const hamlib = program(process.resourcesPath), server = new RadioServer(hamlib, state => { trouble = state.why ?? ''; if (rig) tell(rig.state); }); let trouble = '', own = false;
 const tx = new Transmitter(state => { if (win && !win.isDestroyed()) win.webContents.send('tx', state); });
 async function transmit({ hz, width, seconds, longest } = {}) {
@@ -81,12 +82,13 @@ async function exportLog() {
 const ASK = {
   radios: () => radios(hamlib), caps: id => caps(hamlib, id), ports, mark: (call, m) => store.mark(call, m), chats: () => store.chats(), keep: call => store.keep(call), drop: call => store.drop(call), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call), moveChat: (from, to) => store.moveChat(from, to),
   thread: call => ({ messages: store.thread(call), bands: store.bands(call) }), find: words => store.find(words),
-  seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(),
+  seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(), expiring: days => store.expiring(days), expire: days => store.expire(days),
   key: transmit, unkey: why => tx.stop(why ? String(why).slice(0, 200) : undefined), beat: () => tx.beat(), extend: seconds => tx.extend(Number(seconds)),
   tune: (freq, mode) => { if (tx.busy) throw new Error('HFchat is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
   log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')), stations: () => uploader.stations(key('cloudlog')),
   edit: what => { if (['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(what)) win?.webContents[what](); }, zoom: z => win?.webContents.setZoomFactor(Math.max(.7, Math.min(2, Number(z) || 1))),
-  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), update: () => check(app.getVersion()), download: () => shell.openExternal(RELEASES),
+  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), update: () => check(app.getVersion()), canUpdate: () => updater.at.why ?? null, getUpdate: () => updater.prepare(), updateState: () => updater.state, stopUpdate: () => updater.stop(), updateResult: () => updater.result(),
+  applyUpdate: async () => { if (tx.busy) throw new Error('HFchat is sending. Wait until it has finished.'); const { relaunch } = await updater.apply(process.argv.slice(1)); if (relaunch) app.relaunch(); setTimeout(() => app.quit(), 100); }, download: () => shell.openExternal(RELEASES),
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };
 ipcMain.handle('ask', (event, what, ...args) => {
@@ -131,6 +133,7 @@ else {
       dialog.showErrorBox("HFchat couldn't open your saved chats", `Nothing has been deleted. The file is:\n${file}\n\n${e.message}`);
       return app.quit();
     }
+    updater = new Updater({ mine: app.getVersion(), dir: path.join(app.getPath('userData'), 'update') });
     open();
   });
 }

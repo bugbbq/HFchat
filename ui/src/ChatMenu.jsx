@@ -1,5 +1,5 @@
 import { ActionIcon, Autocomplete, Button, SimpleGrid, Group, Menu, Text, TextInput } from '@mantine/core';
-import { IconArrowForwardUp, IconDotsVertical, IconMoodSmile, IconStar, IconStarOff, IconTrash } from '@tabler/icons-react';
+import { IconArrowForwardUp, IconDotsVertical, IconMoodSmile, IconStar, IconStarFilled, IconStarOff, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { baseCall } from './calls.js';
@@ -9,17 +9,25 @@ import { createStore, useStore } from './store.js';
 
 const asked = createStore({ what: null, call: null });
 export const newChat = () => asked.set({ what: 'new', call: null });
+const favor = (call, fav) => mark(call, { fav: !fav }).catch(fail("That couldn't be saved"));
+const Choices = ({ call, fav }) => (
+  <Menu.Dropdown>
+    <Menu.Item leftSection={<IconMoodSmile size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'emoji', call })}>Choose an emoji</Menu.Item>
+    <Menu.Item leftSection={fav ? <IconStarOff size={16} stroke={1.5} /> : <IconStar size={16} stroke={1.5} />} onClick={() => favor(call, fav)}>{fav ? 'Remove from favorites' : 'Add to favorites'}</Menu.Item><Menu.Divider />
+    <Menu.Item leftSection={<IconArrowForwardUp size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'move', call })}>Move to another chat</Menu.Item>
+    <Menu.Item color="red" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'delete', call })}>Delete chat</Menu.Item>
+  </Menu.Dropdown>);
 /** The "more" button for one chat. */
 export const ChatMenu = ({ call, fav, ...rest }) => (
   <Menu position="bottom-end" shadow="md" width={220}>
-    <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`More for ${call}`} title="More" {...rest}><IconDotsVertical size={18} stroke={1.5} /></ActionIcon></Menu.Target>
-    <Menu.Dropdown>
-      <Menu.Item leftSection={<IconMoodSmile size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'emoji', call })}>Choose an emoji</Menu.Item>
-      <Menu.Item leftSection={fav ? <IconStarOff size={16} stroke={1.5} /> : <IconStar size={16} stroke={1.5} />} onClick={() => mark(call, { fav: !fav }).catch(fail("That couldn't be saved"))}>{fav ? 'Remove from favorites' : 'Add to favorites'}</Menu.Item><Menu.Divider />
-      <Menu.Item leftSection={<IconArrowForwardUp size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'move', call })}>Move to another chat</Menu.Item>
-      <Menu.Item color="red" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'delete', call })}>Delete chat</Menu.Item>
-    </Menu.Dropdown>
-  </Menu>);
+    <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`More for ${call}`} title="More" {...rest}><IconDotsVertical size={18} stroke={1.5} /></ActionIcon></Menu.Target><Choices call={call} fav={fav} /></Menu>);
+/** The same menu, where the mouse is, on a right click anywhere in its child. */
+export const ChatContext = ({ call, fav, children }) => (call ? <Menu shadow="md" width={220}><Menu.ContextMenu>{children}</Menu.ContextMenu><Choices call={call} fav={fav} /></Menu> : children);
+/** A star that is always there on a favorite, and appears under the mouse on the others. */
+export const Star = ({ call, fav }) => {
+  const what = fav ? 'Remove from favorites' : 'Add to favorites', Icon = fav ? IconStarFilled : IconStar;
+  return <ActionIcon className="star" size={20} variant="transparent" data-fav={fav ? true : undefined} aria-label={`${what}: ${call}`} title={what} onClick={() => favor(call, fav)}><Icon className={fav ? 'fav' : undefined} size={fav ? 14 : 16} stroke={1.5} /></ActionIcon>;
+};
 
 const EMOJI = [['📻', 'Radio'], ['📡', 'Antenna'], ['🎙️', 'Microphone'], ['⚡', 'Lightning'], ['🔋', 'Battery'], ['🛰️', 'Satellite'], ['🗼', 'Tower'], ['🌍', 'Globe'], ['⭐', 'Star'], ['❤️', 'Heart'], ['🔥', 'Fire'], ['🏆', 'Trophy'], ['👋', 'Wave'], ['😀', 'Smile'], ['😎', 'Cool'], ['🤠', 'Cowboy'], ['🧙', 'Wizard'], ['🎅', 'Santa'], ['🐶', 'Dog'], ['🐱', 'Cat'], ['🐻', 'Bear'], ['🦊', 'Fox'], ['🐢', 'Turtle'], ['🦅', 'Eagle'], ['🐟', 'Fish'], ['🐝', 'Bee'], ['🌲', 'Tree'], ['🌻', 'Sunflower'], ['🏔️', 'Mountain'], ['🏖️', 'Beach'], ['⛺', 'Tent'], ['🏠', 'House'], ['🚚', 'Truck'], ['🏍️', 'Motorcycle'], ['✈️', 'Airplane'], ['⛵', 'Sailboat'], ['🚂', 'Train'], ['🎣', 'Fishing'], ['🎸', 'Guitar'], ['⚽', 'Football'], ['♟️', 'Chess'], ['🍺', 'Beer'], ['☕', 'Coffee'], ['🍕', 'Pizza'], ['🌮', 'Taco'], ['🧀', 'Cheese'], ['🛠️', 'Tools'], ['💻', 'Computer']];
 /** The first emoji in some text, whole, or null. */

@@ -6,7 +6,7 @@ import { DriveByBand, DriveTitle } from './Tools.jsx';
 import { TxButton } from './TxButton.jsx';
 import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
-import { refresh } from './messages.js';
+import { refresh, tidy } from './messages.js';
 import { fail, good } from './notes.jsx';
 import { PRACTICE, listen, rx } from './receiver.js';
 import { LOOKS, ask, settings, useStore } from './store.js';
@@ -36,8 +36,26 @@ function Station() {
     <TextInput label="Your grid square" description="Optional. Goes with the contacts you log." placeholder="Such as EM73" maxLength={6} value={grid} error={badGrid ? 'Such as EM73 or EM73AB' : null} onChange={e => { const v = e.currentTarget.value.toUpperCase(); setGrid(v); if (!v.trim() || /^[A-R]{2}\d{2}([A-X]{2})?$/.test(v.trim())) settings.set({ grid: v.trim() }); }} />
     <TextInput label="Your name" description="Optional, like the next two. Macros can use them." maxLength={60} value={s.name} onChange={e => settings.set({ name: e.currentTarget.value })} />
     <Group grow><TextInput label="Your town" maxLength={60} value={s.qth} onChange={e => settings.set({ qth: e.currentTarget.value })} /><TextInput label="Your antenna" maxLength={60} value={s.antenna} onChange={e => settings.set({ antenna: e.currentTarget.value })} /></Group>
+  </Stack>;
+}
+const AGES = [[1, '1 day'], [7, '1 week'], [30, '1 month'], [365, '1 year']], age = days => AGES.find(([d]) => d === days)?.[1] ?? `${days} days`;
+/** Deleting old messages by itself: off at first, and it asks before the first ones go. */
+function Tidy() {
+  const days = useStore(settings, s => s.tidy), [pick, setPick] = useState(days || 30), [want, ask4] = useState(null);
+  const choose = async d => { setPick(d); try { const n = await ask('expiring', d); if (n && (!days || d < days)) ask4({ days: d, n }); else settings.set({ tidy: d }); } catch (e) { fail("That couldn't be checked")(e); } };
+  const go = () => { settings.set({ tidy: want.days }); ask4(null); tidy().catch(fail("The old messages couldn't be deleted")); };
+  return <div><Checkbox label="Delete old messages" description="The contact log is always kept, and so are chats you marked as favorites, though not their old messages." checked={days > 0} onChange={e => (e.currentTarget.checked ? choose(pick) : settings.set({ tidy: 0 }))} />
+    <Select mt="xs" ml={32} maw={200} size="sm" aria-label="Delete messages older than" disabled={!days} data={AGES.map(([d, label]) => ({ value: String(d), label: `After ${label}` }))} value={String(days || pick)} allowDeselect={false} onChange={v => choose(Number(v))} />
+    <Dialog opened={!!want} onClose={() => ask4(null)} title="Delete old messages?"><Text size="sm">{want?.n === 1 ? '1 message is' : `${want?.n.toLocaleString()} messages are`} older than {age(want?.days)}. HFchat deletes {want?.n === 1 ? 'it' : 'them'} now, and later ones as they get that old. It can't be undone. Contacts you logged stay in your log.</Text>
+      <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => ask4(null)}>Keep everything</Button><Button color="red" onClick={go}>Delete old messages</Button></Group></Dialog></div>;
+}
+function General() {
+  const s = useStore(settings, x => x);
+  return <Stack>
     <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} />
     <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => settings.set({ retro: e.currentTarget.checked })} />
+    <Checkbox label="Show callsigns and sign-offs in messages" description="Such as “W4XAB de K7XDE” and the k or sk at the end. They are always sent, whether you see them here or not." checked={s.signs} onChange={e => settings.set({ signs: e.currentTarget.checked })} />
+    <Tidy /><Divider />
     <Switch label="Tell me about new versions" description="When HFchat starts, it asks GitHub for the latest version number. Nothing about you is sent." checked={s.updates} onChange={e => settings.set({ updates: e.currentTarget.checked })} /></Stack>;
 }
 export function SoundSource() {
@@ -85,6 +103,6 @@ function Logging() {
 }
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);
-  return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg"><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab></Tabs.List>
-    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
+  return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg"><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab><Tabs.Tab value="general">Look and chats</Tabs.Tab></Tabs.List>
+    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel><Tabs.Panel value="general"><General /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
 }

@@ -73,3 +73,12 @@ test('a CQ, or a message for someone else, leaves the chat list alone', t => {
   // One saved by an earlier version, when every message counted.
   s.db.exec("UPDATE messages SET aside = 0, unread = 1 WHERE id = 'c'; PRAGMA user_version = 1"); s.close(); s = new Store(file); assert.deepEqual(list(), want); s.close();
 });
+test('old messages go when asked, but never the log or a favorite', () => {
+  const s = new Store(':memory:'), now = Date.UTC(2026, 11, 29), day = 86400000, m = (id, call, days) => s.save({ id, t: now - days * day, call, me: false, text: 'hello', mode: 'PSK31' });
+  m('a', 'W4XAB', 40); m('b', 'W4XAB', 2); m('c', 'K7XDE', 40); m('d', 'K1ABC', 40); m('e', null, 8);
+  for (const c of ['W4XAB', 'K7XDE', 'K1ABC']) s.keep(c, now - 40 * day); s.keep('N0NEW', now); s.mark('K1ABC', { fav: true });
+  s.log({ call: 'K7XDE', t_on: now - 40 * day, t_off: now - 40 * day, mode: 'PSK31', my_call: 'N0CALL' });
+  assert.equal(s.expiring(30, now), 3); assert.equal(s.expire(30, now), 4); assert.equal(s.expiring(30, now), 0);
+  assert.deepEqual(s.chats().map(c => c.call).sort(), ['K1ABC', 'N0NEW', 'W4XAB']); assert.equal(s.thread('W4XAB').length, 1); assert.equal(s.contacts().length, 1);
+  for (const bad of [0, -1, 1.5, NaN, null, '7']) assert.throws(() => s.expire(bad, now)); assert.equal(s.thread('W4XAB').length, 1); s.close();
+});

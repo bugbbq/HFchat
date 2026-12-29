@@ -21,14 +21,14 @@ export function Logbook({ opened, close, openSettings }) {
   useEffect(() => { if (opened) { refresh(); } }, [opened]);
   return (
     <Dialog opened={opened} onClose={close} title="Contact log" size="auto">
-      <Group justify="space-between" mb="sm" miw={680}><Text size="sm" c="dimmed">{contacts.length === 1 ? '1 contact' : `${contacts.length} contacts`}, times in UTC</Text>
+      <Group justify="space-between" mb="sm" miw={680}><Text size="sm" c="dimmed">{!contacts.length ? '' : contacts.length === 1 ? '1 contact' : `${contacts.length} contacts`}{contacts.length > 0 && ', times in UTC'}</Text>
         <Group gap="xs"><Button size="xs" variant="default" onClick={openSettings}>Set up where contacts go</Button><Button size="xs" leftSection={<IconDownload size={16} stroke={1.5} />} disabled={!contacts.length} onClick={exportLog}>Export ADIF</Button></Group></Group>
       {waiting && <WrlLogbook maw={360} mb="md" label="Send to this World Radio League logbook" value={book} onChange={b => settings.set({ wrlBook: b })} />}
       {contacts.length ? <Table highlightOnHover><Table.Thead><Table.Tr>{['Callsign', 'Date and time', 'Band', 'Mode', 'Sent', 'Got', 'Name', ...sites.map(s => SITES[s])].map(h => <Table.Th key={h}>{h}</Table.Th>)}<Table.Td />{null}</Table.Tr></Table.Thead>
         <Table.Tbody>{contacts.map(c => <Table.Tr key={c.id}><Table.Td fw={600}>{c.call}</Table.Td><Table.Td className="num">{new Date(c.t_on).toISOString().slice(0, 16).replace('T', ' ')}</Table.Td><Table.Td><Band band={c.band} /></Table.Td><Table.Td>{c.mode}</Table.Td><Table.Td>{c.rst_sent}</Table.Td><Table.Td>{c.rst_rcvd}</Table.Td><Table.Td>{c.name}</Table.Td>
           {sites.map(s => <Table.Td key={s}><Sent c={c} site={s} ready={keys[s] && (s !== 'wrl' || !!book)} book={book} /></Table.Td>)}
           <Table.Td><ActionIcon variant="subtle" color="gray" aria-label={`Delete the contact with ${c.call}`} onClick={() => ask4(c)}><IconTrash size={16} stroke={1.5} /></ActionIcon></Table.Td></Table.Tr>)}</Table.Tbody></Table>
-        : <Text c="dimmed" ta="center" py="xl">No contacts yet. Open a chat and choose Log contact under its date.</Text>}
+        : <Text c="dimmed" ta="center" py="xl">No contacts logged yet. Have a conversation, then choose Log contact in the chat to see it here.</Text>}
       <Dialog opened={!!gone} onClose={() => ask4(null)} title={`Delete the contact with ${gone?.call}?`}><Text size="sm">It's removed from HFchat's log only. Copies already sent elsewhere stay there.</Text>
         <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => ask4(null)}>Keep</Button><Button color="red" onClick={() => { ask('removeContact', gone.id).then(refresh); ask4(null); }}>Delete contact</Button></Group></Dialog>
     </Dialog>);

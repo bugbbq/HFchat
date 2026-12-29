@@ -16,3 +16,5 @@ Added to the end of every release by .github/workflows/release.yml.
 **On Linux**, your account needs to be in the `dialout` group to reach the radio's serial port: `sudo usermod -aG dialout $USER`, then sign out and in.
 
 Before sending from a new computer, connect a dummy load and use **Send test** in Setup > Transmit.
+
+HFchat is free software (GPL-3.0-or-later). Its source is in **Source code** below; `source-hamlib` is the source of the radio control program inside it. You don't need either to use HFchat.

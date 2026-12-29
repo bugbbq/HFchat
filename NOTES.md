@@ -112,3 +112,8 @@ Every transmission has a stop control and a time limit. Test receive first, then
 2. A Windows installer. RSID, which names a mode at the start of a transmission. PSKReporter spots, off unless turned on.
 - 0.14.0: RSID, DominoEX labels, a walkthrough for new users (`ui/src/Welcome.jsx`; it opens by itself only where no settings exist yet) and a check
   for new versions (`ui/src/updates.jsx`).
+- 0.15.0, from the operator and friends: `ui/src/framing.js` finds the callsigns and signs around a message; only what is shown changes, saved text stays whole.
+  Updates: `app/update.js` downloads and checks the release's file against the SHA-256 GitHub gives, `app/swap.js` runs from the new version's files with the new
+  program as Node, waits for the old one to close, and moves things in place, or back. A Linux package goes through `pkexec dpkg`. `app/update-smoke.js` does it for real in every
+  build. The Mac app isn't signed by a registered developer, so macOS may ask again for the microphone after an update.
+  Licenses: `THIRD-PARTY.md`, with the rules for code by others.

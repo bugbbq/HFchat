@@ -76,7 +76,7 @@ Pick one, or let HFchat follow your computer.
 
 - **Help getting started.** A short walkthrough sets up your callsign, sound and radio, and shows you around. Skip it if you like.
 - **Radio control built in**, through [Hamlib](https://hamlib.github.io).
-- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for a new version, which you can turn off.
+- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for new versions, which you can turn off. It gets one only when you say so, and installs it for you.
 
 <sub>The signals, messages and log entries in the pictures are simulated. A few of the callsigns belong to friends of the project.</sub>
 
@@ -168,6 +168,10 @@ Needs [Node.js](https://nodejs.org) 22 or newer.
     npm run rig          just show the radio's frequency and mode, in a terminal
 
 `ui/` is the window (React and [Mantine](https://mantine.dev), MIT licence). `engine/` is the C++ modem engine. After changing it, run `engine/build-wasm.sh` (needs Emscripten).
-It builds on fldigi's modem code, which is GPL-3.0 (`engine/vendor/fldigi/COPYING`).
 The app includes a build of `rigctld`, made ready by `app/hamlib.js`, with its licences beside it.
 Putting a new version number in `package.json` on `main` makes a release for every system (`.github/workflows/release.yml`).
+
+## License
+
+HFchat is free software under the [GNU GPL](LICENSE), version 3 or later. It includes modem code from [fldigi](https://github.com/w1hkj/fldigi), by Dave Freese W1HKJ, Pawel Jalocha
+SP9VRC and others, and uses [Hamlib](https://hamlib.github.io) to talk to radios. [THIRD-PARTY.md](THIRD-PARTY.md) says where every part comes from.

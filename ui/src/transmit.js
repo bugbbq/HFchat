@@ -13,7 +13,7 @@ import { txProblem } from '../../rig/bands.js';
  * `sent` how many letters of that are out, `fixed` how many can't be changed any more, `left` the seconds to go, `closed` true
  * once it is too late to add more, `from` the button it was started with, `out` all letters sent so far, callsigns included, and `full` true if what was typed last would pass the time limit.
  */
-const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false, from: '', bare: false, out: 0 };
+const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false, from: '', bare: false, canned: 0, out: 0 };
 export const tx = createStore({ ...IDLE, outputs: [], problem: '', stuck: false });
 const set = tx.set;
 
@@ -154,7 +154,7 @@ rx.watch(() => bandDrive()); bandDrive();
 export async function send(typed, to, chat, canned = false, from = 'send') {
   const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
   try {
-    const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed, from, bare });
+    const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed, from, bare, canned: canned ? typed.length : 0 });
     const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;
     if (n) await messages.sent({ t, text: r.done ? r.text : `${r.text.slice(0, n)}… (stopped)`, call: to, mode, hz });
     if (r.bad) set({ problem: `${r.why}. The message was cut short.` });

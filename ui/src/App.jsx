@@ -39,8 +39,8 @@ export function BandMenu() {
 }
 function About({ opened, close }) {
   const [v, set] = useState(''); useEffect(() => { ask('version').then(set); }, []);
-  return <Dialog opened={opened} onClose={close} title="About HFchat"><Text size="sm">Version {v}</Text><Text size="sm" mt="xs">Created by <b>AI4ZD</b></Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It builds on fldigi's modem code, which is free software under the GNU GPL, version 3.</Text>
-    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose, and to look for a new version if you let it.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
+  return <Dialog opened={opened} onClose={close} title="About HFchat"><Text size="sm">Version {v}</Text><Text size="sm" mt="xs">Created by <b>AI4ZD</b></Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It is free software under the GNU GPL, version 3 or later, and comes with no warranty. It includes modem code from fldigi, by Dave Freese W1HKJ, Pawel Jalocha SP9VRC and others, and Hamlib for the radio.</Text>
+    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose, and to look for and get new versions if you let it.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
 }
 export function App() {
   const [panel, show] = useState(() => (settings.get().welcomed ? null : 'welcome')), call = useStore(settings, s => s.call), close = () => show(null), tab = ['log', 'about', 'welcome'].includes(panel) ? null : panel, first = panel === 'welcome';

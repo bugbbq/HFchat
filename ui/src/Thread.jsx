@@ -2,7 +2,7 @@ import { ActionIcon, Anchor, Badge, Button, Divider, Group, SegmentedControl, Te
 import { IconArrowForwardUp, IconCheck, IconEar, IconNotebook, IconTrash } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Band } from './App.jsx';
-import { ChatMenu } from './ChatMenu.jsx';
+import { ChatContext, ChatMenu } from './ChatMenu.jsx';
 import { Composer } from './Composer.jsx';
 import { Dialog } from './Dialog.jsx';
 import { LogContact } from './LogContact.jsx';
@@ -10,6 +10,7 @@ import { TxButton } from './TxButton.jsx';
 import { ListenTools, ToolsButton } from './Tools.jsx';
 import { addressed, baseCall, readable } from './calls.js';
 import { noise, runs } from './copy.js';
+import { framed } from './framing.js';
 import { ALL, HEARD, chat, clearUnsorted, discard, move, open, spot } from './messages.js';
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
@@ -25,16 +26,24 @@ function MoveForm({ m }) {
     <TextInput size="xs" value={call} error={bad} onChange={e => { set(e.currentTarget.value.toUpperCase()); setBad(''); }} placeholder="Callsign" maxLength={16} spellCheck={false} aria-label="Callsign of the sender" autoFocus={!!m.call} />
     <Button size="xs" type="submit" variant="default">Move to chat</Button>{!m.call && <Button size="xs" variant="subtle" color="gray" onClick={() => discard(m.id)}>Discard</Button>}</form>;
 }
+/** Received text, with the letters that may be wrong marked. */
+const Copy = ({ text, doubt }) => (doubt?.includes('?') ? runs(text, doubt).map((r, i) => (r.unsure ? <span key={i} className="unsure">{r.text}</span> : r.text)) : readable(text));
+/** What someone said. The callsigns and sign-offs around it are left out, or shown faintly if the operator wants them. */
+function Words({ m, live }) {
+  const signs = useStore(settings, s => s.signs), { text } = m, doubt = m.doubt?.length === text.length ? m.doubt : null, [from, to] = !m.call && !m.me ? [0, text.length] : framed(text, live), bit = (a, b) => <Copy text={text.slice(a, b)} doubt={doubt?.slice(a, b)} />;
+  if (!to) return <span className="signs">{bit(0)}</span>;                     // nothing but callsigns: still worth showing
+  return signs ? <>{from > 0 && <span className="signs">{bit(0, from)}</span>}{bit(from, to)}{to < text.length && <span className="signs">{bit(to)}</span>}</> : bit(from, live ? text.length : to);
+}
 /** `side` colours what other people say to each other; blue stays for the operator. `other` is who an overheard message was for. */
 function Bubble({ m, live, heard, sort, side, other }) {
-  const [moving, setMoving] = useState(false), mine = useStore(settings, s => s.call), hail = mine && !m.me && m.text.toUpperCase().includes(mine), sorted = m.call || m.me;
+  const [moving, setMoving] = useState(false), mine = useStore(settings, s => s.call), hail = heard && mine && !m.me && m.text.toUpperCase().includes(mine), dest = heard && !m.me && m.call ? addressed(m.text) : null, sorted = m.call || m.me;
   const name = m.me ? (m.call ? `You to ${m.call}` : 'You') : m.call ?? (live ? 'Receiving' : 'Unknown station');
   return (
     <div className="m" data-me={m.me ? true : undefined} data-live={live || undefined} data-side={side || undefined}>
-      {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}</Text>}
+      {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}{dest && dest !== m.call && dest !== mine && <Text span inherit fw={400} c="dimmed"> to {dest}</Text>}</Text>}
         {other && <Text size="sm" c="dimmed">Overheard, to {other}</Text>}
         {hail && <Badge size="sm" tt="none">Calling you</Badge>}{m.practice && <Text size="xs" c="dimmed">Practice, not saved</Text>}</div>}
-      <div className="line"><Tooltip label={`${when(m.t).time}${m.snr === null || m.snr === undefined ? '' : `, ${m.snr} dB SNR`}${m.doubt?.includes('?') ? '. Faded, dotted letters may be wrong.' : ''}`} position={m.me ? 'left' : 'right'} openDelay={300}><p>{m.doubt?.includes('?') ? runs(m.text, m.doubt).map((r, i) => (r.unsure ? <span key={i} className="unsure">{r.text}</span> : r.text)) : readable(m.text)}</p></Tooltip>
+      <div className="line"><Tooltip label={`${when(m.t).time}${m.snr === null || m.snr === undefined ? '' : `, ${m.snr} dB SNR`}${m.doubt?.includes('?') ? '. Faded, dotted letters may be wrong.' : ''}`} position={m.me ? 'left' : 'right'} openDelay={300}><p><Words m={m} live={live} /></p></Tooltip>
         {!heard && !live && !moving && <ActionIcon className="act" variant="subtle" color="gray" aria-label="Move to another chat" title="Move to another chat" onClick={() => setMoving(true)}><IconArrowForwardUp size={17} /></ActionIcon>}</div>
       {(moving || (sort && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
     </div>);
@@ -78,9 +87,9 @@ export function Thread({ openSettings }) {
   const about = all ? 'Everything HFchat has read on the signals you picked, newest last' : tap ? `${mode} at ${hz} Hz${active ? '' : ', no signal right now'}` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes${strength === null ? '' : `. Last heard at ${strength} dB SNR`}`;
   return (
     <section className="thread" data-listening={tap || undefined} aria-labelledby="title">
-      <header><Group gap="sm" wrap="nowrap">{(tap || all) && <IconEar size={24} stroke={1.5} aria-hidden />}<div><Title order={2} size="h4" id="title">{self?.emoji && <span className="emoji">{self.emoji}</span>}{title}</Title><Text size="sm" c="dimmed">{about}</Text></div></Group>
+      <ChatContext call={all || tap ? null : view} fav={self?.fav}><header><Group gap="sm" wrap="nowrap">{(tap || all) && <IconEar size={24} stroke={1.5} aria-hidden />}<div><Title order={2} size="h4" id="title">{self?.emoji && <span className="emoji">{self.emoji}</span>}{title}</Title><Text size="sm" c="dimmed">{about}</Text></div></Group>
         {!all && !tap ? <ChatMenu call={view} fav={self?.fav} /> : <Group gap="sm" wrap="nowrap">{all && loose && <Button variant="subtle" color="red" size="xs" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => ask(true)}>Clear history</Button>}
-          <SegmentedControl size="sm" aria-label="What to show" value={view} onChange={open} data={[{ value: HEARD, label: 'Live' }, { value: ALL, label: 'History' }]} /></Group>}</header>
+          <SegmentedControl size="sm" aria-label="What to show" value={view} onChange={open} data={[{ value: HEARD, label: 'Live' }, { value: ALL, label: 'History' }]} /></Group>}</header></ChatContext>
       <div className="log" ref={box} role="log" aria-live="off" tabIndex={0} aria-label="Messages" onScroll={e => { const b = e.currentTarget; stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
         {groups.map(s => <div className="session" key={s.id}><Break s={s} call={!all && !tap && s.messages.some(m => m.call === view) ? view : null} log={log} />
           {s.messages.map(m => { const to = !m.me && mine && !all && !tap ? addressed(m.text) : null, other = to && to !== mine ? to : null;

@@ -1,5 +1,19 @@
 # What's new
 
+## 0.15.0
+
+- **HFchat can update itself.** When there's a new version, choose **Update now**. HFchat downloads it, checks it, and asks before it restarts. If anything goes wrong, the version you had
+  comes back. (This works from 0.15.0 on, so this one you still download yourself.)
+- Messages show what was said, without the callsigns in front and the k or sk behind. To see those too, faintly, turn on **Show callsigns and sign-offs in messages** in **Setup > Look and chats**.
+- While you send, the callsigns and signs HFchat adds are clearly fainter than your own words. That now includes the ones in macros and calls.
+- **Delete old messages**, in **Setup > Look and chats**: after 1 day, 1 week, 1 month or 1 year. It is off unless you turn it on, asks before it deletes the first ones, and never touches your contact log.
+- Point at a chat and click the star to make it a favorite, or to undo that. Right-click a chat for its menu.
+- Callsigns in the chat list and modes in the mode menu stand out more.
+- No more "On the PSK31 spot" beside the mode. The button to go there still appears when you're somewhere else.
+- The empty contact log says how to get a contact into it.
+- Setup has a new page, **Look and chats**, with the color scheme, 8-bit mode and the settings for new versions, which used to be under Station.
+- HFchat's license, the GNU GPL, and where each part of it comes from are now written down in `LICENSE` and `THIRD-PARTY.md`.
+
 ## 0.14.0
 
 - Many stations send an RSID, a short burst that says which mode they use. HFchat reads it and names the signal right away, in nearly every mode.
