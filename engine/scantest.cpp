@@ -1,11 +1,11 @@
 // Does the scanner find each signal, name its mode, and leave noise alone?
-// scantest modes | band | noise
+// scantest modes | band | noise | ft8 | jtty
 #include <chrono>
 #include <cstdio>
 #include <random>
 #include "modem.h"
 static std::mt19937 g(11); static std::normal_distribution<double> noise;
-static const char* MODES[] = {"PSK31", "PSK63", "JTTY", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500"};
+static const char* MODES[] = {"PSK31", "PSK63", "JTTY", "Olivia-8/250", "Contestia-8/250", "Olivia-8/500", "Olivia-16/500", "Contestia-8/500", "Olivia-4/125", "Olivia-4/250", "Olivia-32/1000", "Contestia-4/250", "MT63-1000L"};
 static void add(std::vector<double>& x, const char* mode, double hz, double at, double snr, const char* text) {
   auto s = makeModem(mode, hz)->modulate(text); double p = 0; for (double v : s) p += v * v; p /= s.size();
   double k = std::sqrt(std::pow(10, snr / 10) * 2500 / 4000 / p); size_t o = size_t(at * kRate);
@@ -56,6 +56,11 @@ int main(int argc, char** argv) {
   if (what == "band") for (const char* m : {"PSK31", "PSK63"}) for (int shift = 0; shift < 4; shift++) {   // very strong: one label, not three
     std::vector<double> x; add(x, m, 1300, 4 + shift * .37, 30, "CQ CQ CQ de W4XAB W4XAB W4XAB pse k. CQ CQ de W4XAB k"); auto r = scan(x, cpu); double hz = r.empty() ? 0 : r.begin()->second.hz;
     bool ok = r.size() == 1 && std::fabs(hz - 1300) < 8; printf("%s very strong %s: %zu signals at %.0f Hz\n", ok ? "ok  " : "FAIL", m, r.size(), hz); if (!ok) bad = 1;
+  }
+  if (what == "ft8") for (int run = 0; run < 6; run++) {               // spurs of a strong FT8 station, with its tones three and five times as far apart, and a carrier
+    std::vector<double> x(60 * 8000); std::mt19937 tone(run); double a = 0, b = 0; int t = 0;
+    for (size_t i = 0; i < x.size(); i++) { if (i % 1280 == 0) t = int(tone() % 8); bool on = i % 120000 < 101120; a += kTwoPi * (2680 - 18.75 * t) / kRate; b += kTwoPi * (1799 - 31.25 * t) / kRate; if (on) x[i] = .5 * std::sin(a) + .3 * std::sin(b); x[i] += .2 * std::sin(kTwoPi * 1637 * i / kRate); }
+    auto r = scan(x, cpu); printf("%s FT8 spurs: %zu signals, %.0f%% of a core\n", r.empty() ? "ok  " : "FAIL", r.size(), cpu); if (!r.empty()) bad = 1; for (auto& [id, o] : r) printf("       %s %.0f Hz %.80s\n", o.mode.c_str(), o.hz, o.text.c_str());
   }
   if (what == "jtty") {                                                // nothing else may be left showing on top of a JTTY signal
     int left = 0, runs = 40; const char* say[] = {"W9XYZ DE W4XAB HI, NAME IS RUTH. QTH FN42", "CQ W4XAB CQ", "W9XYZ DE W4XAB THE ANTENNA HERE IS A DIPOLE AT 30 FT AND IT IS RAINING. HOW IS IT THERE? 73 TO ALL OF YOU"};

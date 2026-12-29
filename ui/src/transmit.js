@@ -135,7 +135,17 @@ sending.onChange(m => {
   if (m.off) { set({ stuck: false }); release?.(); }
 });
 export const stop = () => now?.stop('Stopped');
-export const setDrive = drive => { settings.set({ drive }); if (now?.gain && !now.cut) now.gain.gain.setTargetAtTime((drive / 100) ** 2, now.ctx.currentTime, .02); };
+export const setDrive = drive => { const { driveByBand, drives } = settings.get(), band = rx.get().rig.band; settings.set({ drive, drives: driveByBand && band ? { ...drives, [band]: drive } : drives }); if (now?.gain && !now.cut) now.gain.gain.setTargetAtTime((drive / 100) ** 2, now.ctx.currentTime, .02); };
+
+/** Whether each band keeps a sound level of its own. The band in use starts with the present one. */
+export const setDriveByBand = driveByBand => { settings.set({ driveByBand }); if (driveByBand) setDrive(settings.get().drive); };
+let driveBand = null;
+/** Goes to the band's own level after a change of band. A band without one keeps the last level used. */
+function bandDrive() {
+  const band = rx.get().rig.band, { driveByBand, drives, drive } = settings.get(); if (!band || band === driveBand) return; driveBand = band;
+  if (driveByBand && drives[band] && drives[band] !== drive) settings.set({ drive: drives[band] });
+}
+rx.watch(() => bandDrive()); bandDrive();
 
 /**
  * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.

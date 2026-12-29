@@ -35,8 +35,8 @@ export function Receiver({ openSettings }) {
         <Group gap="sm" className="rig" role="status" wrap="nowrap">{on && <BandMenu />}
           <div><Text fw={600} size={on ? 'lg' : 'sm'} lh={1.3} className="num">{on ? `${(rig.freq / 1e6).toFixed(6)} MHz` : 'No radio connection'}</Text>
             <Text size="xs" c="dimmed" lh={1.3}>{!on ? rig.message : [rig.band ? '' : 'Outside the ham bands', rig.mode, /LSB/.test(rig.mode ?? '') ? 'Most digital signals need USB or DATA-U' : ''].filter(Boolean).join(' · ')}</Text></div></Group>
-        <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} component="label" htmlFor="mode">Mode</Text>
-          <ModeSelect id="mode" size="sm" w={170} value={mode} onChange={m => { select(m, hz); follow({ mode: m, hz: settings.get().hz }); }} />
+        <Group gap="xs" wrap="nowrap"><Text size="sm" fw={500} aria-hidden>Mode</Text>
+          <ModeSelect size="sm" w={170} value={mode} onChange={m => { select(m, hz); follow({ mode: m, hz: settings.get().hz }); }} />
           {meet && (away ? <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {hasSpot(mode, rig.band) ? mode : 'digital'} spot, {mhz(meet)}</Button> : <Text size="sm" c="dimmed">On the {hasSpot(mode, rig.band) ? mode : 'digital'} spot</Text>)}</Group>
         <Badge variant="light" tt="none" color={sending ? 'red' : active || checking ? 'blue' : 'gray'}>{sending ? 'Sending' : checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
         <div className="snr" title="Signal-to-noise ratio, with the noise taken in 2500 Hz, as in WSJT-X"><Text size="xs" c="dimmed" lh={1.3}>{snr === null && last !== null ? 'Last signal' : 'Signal'}</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">{last === null ? 'None yet' : `${last} dB SNR`}</Text></div>

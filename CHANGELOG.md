@@ -1,5 +1,13 @@
 # What's new
 
+## 0.13.0
+
+- Many more signals are found and named by themselves: nearly all sizes of Olivia and Contestia, MT63 500 and 1000, MFSK 8 and 64, and THOR 8.
+- The sound level can be remembered for each band. Tick the box under the level, in **Macros and controls** or in **Setup > Transmit**.
+- The mode menu shows the families, and each opens its own list of versions, with a good one to begin with on top.
+- **Live** and **History** are a switch at the top of the listening pane. In a chat, a **Back to listening** button brings you back there.
+- The 8-bit look is now a checkbox in **Setup > Station**.
+
 ## 0.12.0
 
 - Many more modes: RTTY, THOR, MFSK, DominoEX, FSQ, IFKP, MT63, QPSK, PSK125 to PSK500, and more sizes of Olivia and Contestia.

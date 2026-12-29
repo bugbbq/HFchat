@@ -1,7 +1,8 @@
-import { Alert, Button, Divider, Group, Input, PasswordInput, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Checkbox, Divider, Group, Input, PasswordInput, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { RadioSetup } from './RadioSetup.jsx';
+import { DriveByBand, DriveTitle } from './Tools.jsx';
 import { TxButton } from './TxButton.jsx';
 import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
@@ -31,7 +32,8 @@ function Station() {
     <TextInput label="Your grid square" description="Optional. Goes with the contacts you log." placeholder="Such as EM73" maxLength={6} value={grid} error={badGrid ? 'Such as EM73 or EM73AB' : null} onChange={e => { const v = e.currentTarget.value.toUpperCase(); setGrid(v); if (!v.trim() || /^[A-R]{2}\d{2}([A-X]{2})?$/.test(v.trim())) settings.set({ grid: v.trim() }); }} />
     <TextInput label="Your name" description="Optional, like the next two. Macros can use them." maxLength={60} value={s.name} onChange={e => settings.set({ name: e.currentTarget.value })} />
     <Group grow><TextInput label="Your town" maxLength={60} value={s.qth} onChange={e => settings.set({ qth: e.currentTarget.value })} /><TextInput label="Your antenna" maxLength={60} value={s.antenna} onChange={e => settings.set({ antenna: e.currentTarget.value })} /></Group>
-    <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} /></Stack>;
+    <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} />
+    <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => settings.set({ retro: e.currentTarget.checked })} /></Stack>;
 }
 function Radio() {
   const { inputs, source, note, warn } = useStore(rx, x => x);
@@ -46,8 +48,8 @@ function Transmit() {
   return <Stack><Switch label="Let HFchat transmit" description="While this is off, nothing in HFchat can put your radio on transmit." checked={s.sendOn} onChange={e => settings.set({ sendOn: e.currentTarget.checked })} />
     <Select label="Sound to the radio" description="On the FTdx10 this is usually called USB Audio CODEC. Don't pick your speakers." placeholder="Choose a sound output" data={outputs.map(d => ({ value: d.id, label: d.label }))} value={here ? s.output : null} allowDeselect={false} onChange={id => settings.set({ output: id, outputLabel: outputs.find(d => d.id === id)?.label ?? '' })} />
     <Select label="Longest transmission" description="HFchat always goes back to receive by then. It won't start a message that would take longer." data={[[60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [540, '9 minutes']].map(([v, label]) => ({ value: String(v), label }))} value={String(s.limit)} allowDeselect={false} onChange={v => settings.set({ limit: Number(v) })} />
-    <div><Text size="sm" fw={500}>Sound level</Text><Text size="xs" c="dimmed" mb="xs">Too much makes your signal wide and disturbs others. Start low, and raise it during the test only until the radio's ALC meter begins to move, then back it off a little.</Text>
-      <Slider value={s.drive} onChange={setDrive} min={1} max={100} label={v => `${v}%`} thumbLabel="Sound level" /></div>
+    <div><Text size="sm" fw={500}><DriveTitle /></Text><Text size="xs" c="dimmed" mb="xs">Too much makes your signal wide and disturbs others. Start low, and raise it during the test only until the radio's ALC meter begins to move, then back it off a little.</Text>
+      <Slider value={s.drive} onChange={setDrive} min={1} max={100} label={v => `${v}%`} thumbLabel="Sound level" /><DriveByBand mt="sm" /></div>
     <Group justify="space-between" wrap="nowrap" align="flex-start"><Text size="sm" c="dimmed">{s.sendOn && why ? why : 'The test sends a steady tone for 8 seconds, then your callsign. Use a dummy load and low power the first time.'}</Text><TxButton from="test" style={{ flex: 'none' }} variant="default" disabled={!s.sendOn || !!why} onClick={sendTest}>Send test</TxButton></Group>
     {problem && <Alert color="red" py="xs">{problem}</Alert>}</Stack>;
 }

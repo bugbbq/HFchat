@@ -11,7 +11,7 @@ others. Most modes have only been tested on a computer, so start with a dummy lo
 - **Chats** holds only the stations you put there: by responding, or with **+**. One chat per callsign, across all bands and modes,
   kept until you delete it. The dots beside a chat move or delete it.
   The same menu gives a station an emoji, or makes it a favorite, which keeps it at the top.
-- **History**, also in the View menu, keeps everything read on the signals you picked, until you clear it.
+- **History**, at the top of the listening pane next to **Live**, keeps everything read on the signals you picked, until you clear it.
 - A callsign that arrives cut short stays with the station you are working.
 
 ## Get it
@@ -28,10 +28,12 @@ Coming from Ragchew, the app's earlier name: close it first. HFchat brings its c
 
 ## Modes
 
-Click **Mode** and type part of a name, such as `thor22`. Each one shows its speed and how wide it is.
+Click **Mode**, then a family, to see its versions. A good one to begin with is on top. Each one shows its speed and how wide it is.
 
-- HFchat finds these by itself and names them on the waterfall: PSK31, PSK63, PSK125, RTTY 45, JTTY, MFSK 16 and 32, THOR 11, 16 and 22, Olivia 8/250,
-  8/500 and 16/500, and Contestia 8/250 and 8/500. For any other mode, choose it yourself, then click the middle of the signal.
+- HFchat finds these by itself and names them on the waterfall: PSK31, PSK63, PSK125, RTTY 45, JTTY, MFSK 8, 16, 32 and 64,
+  THOR 8, 11, 16 and 22, MT63 500L, 1000L and 1000S, all of Olivia except 64/2000, and all of Contestia except 64/500. For any other mode, choose it
+  yourself, then click the middle of the signal.
+- Not everything on the waterfall is text. A steady line is a bare carrier. Tones that step in 15-second turns are FT8 or a relative of it, which HFchat doesn't read.
 - RTTY sends 170 Hz shift with the higher tone as mark, from a radio in USB or DATA-U.
 - FSQ messages are addressed the way FSQCALL and fldigi do it. HFchat reads and sends messages; it doesn't answer FSQCALL's automatic commands.
 - Modes without calling frequencies of their own use the general digital spots.
@@ -59,7 +61,7 @@ radio, or if it crashes. As a last safeguard, set the radio's own transmit time-
 and HFchat says it refused to transmit, add `-P RIG` to the command that starts it.
 
 **Macros and controls**, under the message box, has your macros, the sound level, a **Tune** button that sends a steady tone for up to a
-minute, and the squelch. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
+minute, and the squelch. Tick **Remember it for each band** to give every band a sound level of its own. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
 
 ## When copy is poor
 

@@ -51,3 +51,6 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .copy .out{color:var(--mantine-primary-color-light-color);background:var(--mantine-primary-color-light)}
 .chat{position:relative}.chat .row{padding-right:36px}.more.more{position:absolute;right:4px;top:50%;transform:translateY(-50%);opacity:0}.chat:hover .more,.more:focus-visible,.more[data-expanded]{opacity:1}
 .mantine-Notification-description{color:var(--mantine-color-dimmed)!important}.mantine-Notification-description:not([data-with-title]){color:var(--mantine-color-text)!important}
+.sizes{max-height:calc(100vh - 16px);overflow-y:auto}@media(max-height:560px){.modes .mantine-Menu-item{padding-block:4px}}.back{padding:4px var(--mantine-spacing-md) var(--mantine-spacing-sm)}
+/* The one hint of the 8-bit look while it is off. */
+.pixels label{font-family:"Press Start 2P",monospace;font-size:12px;line-height:20px}.pixels input{border-radius:0}
