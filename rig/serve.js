@@ -6,6 +6,8 @@ import net from 'node:net';
 import { explain } from './hamlib.js';
 import { Ptt } from './ptt.js';
 
+// There, rigctld says nothing about a missing or busy port unless asked for its error messages. Those also mention passing hiccups, which are left out.
+const WINDOWS = process.platform === 'win32';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const taken = port => new Promise(done => { const s = net.connect({ host: '127.0.0.1', port }), end = v => { s.destroy(); done(v); }; s.on('connect', () => end(true)); s.on('error', () => end(false)); s.setTimeout(1500, () => end(false)); });
 
@@ -20,8 +22,8 @@ export class Server {
     while (!this.#closed) {
       if (await taken(this.port)) { this.report({ up: false, why: `Another program already runs rigctld on port ${this.port}. Close it, or choose "Another program" in Setup.` }); await sleep(this.retryMs); continue; }
       if (this.#closed) return;
-      let log = '', said = ''; const child = this.#child = spawn(this.file, this.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      for (const s of [child.stdout, child.stderr]) s.on('data', d => { log = (log + d).slice(-8000); const why = explain(log, this); if (why && why !== said) { said = why; this.#bad = true; this.report({ up: true, why }); } });
+      let log = '', said = ''; const child = this.#child = spawn(this.file, WINDOWS && this.link === 'serial' ? [...this.args, '-vv'] : this.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      for (const s of [child.stdout, child.stderr]) s.on('data', d => { log = (log + d).slice(-8000); const why = explain(WINDOWS ? log.split('\n').filter(l => /serial_open: serial port|unknown rig/i.test(l)).join('\n') : log, this); if (why && why !== said) { said = why; this.#bad = true; this.report({ up: true, why }); } });
       this.#ended = new Promise(done => { child.on('exit', code => done({ code })); child.on('error', error => done({ error })); });
       const fault = await this.#fault(); this.#bad = !!fault.why; this.report({ up: true, ...fault }); const { code, error } = await this.#ended; this.#child = null;
       if (this.#closed) return;
@@ -31,7 +33,7 @@ export class Server {
   }
   /** On Linux and Mac, older versions of rigctld keep their messages to themselves, so look at the port as well. */
   async #fault() {
-    if (this.link !== 'serial' || process.platform === 'win32') return {};
+    if (this.link !== 'serial' || WINDOWS) return {};
     return access(this.device, constants.R_OK | constants.W_OK).then(() => ({}), e => ({ why: e.code === 'EACCES' ? `This computer doesn't let you use ${this.device}. On most Linux systems, add yourself to the dialout group, then sign in again.` : explain(e.code, this) }));
   }
   /** Makes sure the radio is on receive, then ends rigctld. */

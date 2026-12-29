@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import net from 'node:net';
 import { test } from 'node:test';
+import { explain } from './hamlib.js';
 import { Rig, bandOf } from './rig.js';
 const FILE = process.env.HFCHAT_RIGCTLD || 'rigctld';
 
@@ -127,4 +128,10 @@ test('real rigctld: tuning', { skip: spawnSync(FILE, ['--version']).error && 'Ha
     const rig = begin(t, { port, timeoutMs: 3000 }); await until(rig, x => x.status === 'connected');
     await rig.tune(14090000, 'PKTUSB'); const st = await until(rig, x => x.freq === 14090000); assert.equal(st.mode, 'PKTUSB'); assert.equal(st.band, '20m');
   }
+});
+
+test('explains what Hamlib says about a serial port on Windows', () => {
+  const at = { link: 'serial', device: 'COM5' };
+  assert.match(explain('serial_open: serial port COM5 is already open\r\nrig.c(1284):rig_open returning2(-6) IO error\r\n', at), /Another program is using COM5/);
+  assert.match(explain('serial_open: serial port COM5 does not exist\r\n', at), /COM5 couldn't be opened/);
 });

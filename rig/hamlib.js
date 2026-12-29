@@ -65,6 +65,9 @@ export function command({ model, link, device, baud, ptt = 'RIG', pttDevice, civ
 /** What went wrong, in words, from rigctld's own messages. */
 export function explain(log, { link, device } = {}) {
   log = log.split('\n').filter(l => !/settings/.test(l)).join('\n');                                  // it also mentions a settings file of its own
+  // On Windows, Hamlib checks the port first, and says what it found in words of its own.
+  if (/serial_open: serial port \S+ is already open/.test(log)) return `Another program is using ${device}. Close it, or pick another port.`;
+  if (/serial_open: serial port \S+ does not exist/.test(log)) return `${device} couldn't be opened. Check the cable, and that no other program is using it.`;
   if (/Permission denied|Access is denied|EACCES|busy/i.test(log)) return `Another program is using ${device}. Close it, or pick another port.`;
   if (/No such file|cannot find|ENOENT|IO error|unable to open/i.test(log) && link === 'serial') return `${device} couldn't be opened. Check the cable, and that no other program is using it.`;
   if (/refused|unreachable|resolve|No route/i.test(log)) return `Nothing answered at ${device}.`;
