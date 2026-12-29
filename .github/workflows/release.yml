@@ -1,0 +1,111 @@
+# Builds HFchat for Windows, Mac and Linux, tests each on its own system, and publishes them as a release. It runs when the version in
+# package.json on main has no release yet; other pushes only run the tests. The release text comes from CHANGELOG.md.
+name: Build and release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      fresh: ${{ steps.look.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "fresh=false" >> "$GITHUB_OUTPUT"; else echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, platform: win32, arch: x64 }
+          - { name: mac-apple-silicon, os: macos-15, platform: darwin, arch: arm64 }
+          - { name: mac-intel, os: macos-15-intel, platform: darwin, arch: x64 }
+          - { name: linux-x64, os: ubuntu-22.04, platform: linux, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: HFchat-${{ needs.version.outputs.version }}-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: dist/cache
+          key: hamlib-${{ matrix.name }}-${{ hashFiles('app/hamlib.js') }}
+      - run: npm ci
+      - run: npx vite build ui
+      - run: node app/package.js ${{ matrix.platform }} ${{ matrix.arch }}
+      - name: Test
+        run: |
+          case "${{ matrix.platform }}" in win32) r=resources/hamlib/rigctld.exe ;; darwin) r=HFchat.app/Contents/Resources/hamlib/rigctld ;; *) r=resources/hamlib/rigctld ;; esac
+          export HFCHAT_RIGCTLD="$PWD/dist/HFchat-${{ matrix.platform }}-${{ matrix.arch }}/$r"
+          "$HFCHAT_RIGCTLD" --version
+          npm test
+      - name: Start the finished app
+        run: |
+          cd "dist/HFchat-${{ matrix.platform }}-${{ matrix.arch }}"
+          case "${{ matrix.platform }}" in
+            win32) node ../../app/smoke.js ./HFchat.exe ../start.png ;;
+            darwin) node ../../app/smoke.js HFchat.app/Contents/MacOS/HFchat ../start.png ;;
+            *) xvfb-run -a node ../../app/smoke.js ./HFchat ../start.png ;;
+          esac
+      - name: Pack
+        if: needs.version.outputs.fresh == 'true'
+        run: |
+          mkdir -p dist/out && cd dist
+          case "${{ matrix.platform }}" in
+            win32) mv HFchat-win32-x64 HFchat && 7z a -bso0 "out/$NAME.zip" HFchat ;;
+            darwin) ditto -c -k --keepParent "HFchat-darwin-${{ matrix.arch }}/HFchat.app" "out/$NAME.zip" ;;
+            *) (cd .. && node app/deb.js) && mv *.deb out/ && mv HFchat-linux-x64 HFchat && tar czf "out/$NAME.tar.gz" HFchat ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: needs.version.outputs.fresh == 'true'
+        with:
+          name: ${{ matrix.name }}
+          path: dist/out/*
+          compression-level: 0
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: picture-${{ matrix.name }}
+          path: dist/start.png
+          retention-days: 14
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.fresh == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          printf '\n' >> notes.md && sed -n '/^<!-- downloads -->/,$p' .github/downloads.md | tail -n +2 >> notes.md
+          rm -rf out/picture-*
+          gh release create "v$V" out/*/* --title "HFchat $V" --notes-file notes.md --target "$GITHUB_SHA"

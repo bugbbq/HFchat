@@ -1,6 +1,6 @@
 import { useColorScheme } from '@mantine/hooks';
 import { useSyncExternalStore } from 'react';
-import { STARTERS } from './macros.js';
+import { STARTERS, WAS } from './macros.js';
 
 /** A small shared state: set() merges, useStore() redraws whoever reads the part that changed. */
 export function createStore(state) {
@@ -22,7 +22,11 @@ export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1'
   rigBy: Object.keys(saved).length ? 'other' : 'hfchat', macros: null, cloudStation: null, log4om: { on: false, host: '127.0.0.1', port: '2333' }, udp: { on: false, host: '127.0.0.1', port: '' }, look: 'auto', wrlBook: null, sendOn: false, output: '', outputLabel: '', drive: 20, limit: 180, ...saved });
 // Macros changed before there was one for the signal report get it too, once.
 if (saved.macros && !saved.sayDb) { const db = STARTERS.find(m => m.id === 'snr'); if (!saved.macros.some(m => m.id === 'snr')) settings.set({ macros: [...saved.macros, db] }); }
+// Macros go out as written since 0.11, so the ones still as they came get the endings HFchat used to add.
+if (settings.get().macros) settings.set({ macros: settings.get().macros.map(m => (WAS[m.id] === m.text ? { ...m, text: STARTERS.find(s => s.id === m.id).text } : m)) });
 settings.watch(() => localStorage.setItem('settings', JSON.stringify(settings.get())));
 
+export const LOOKS = { light: 'Light', dark: 'Dark', '8bit-light': '8-bit light', '8bit-dark': '8-bit dark', auto: 'Same as computer' };
 /** 'light' or 'dark': the operator's choice, or the computer's. */
-export function useLook() { const look = useStore(settings, s => s.look), system = useColorScheme('light', { getInitialValueInEffect: false }); return look === 'light' || look === 'dark' ? look : system; }
+export function useLook() { const look = useStore(settings, s => s.look), system = useColorScheme('light', { getInitialValueInEffect: false }); return look.match(/light|dark/)?.[0] ?? system; }
+export const useRetro = () => useStore(settings, s => s.look.startsWith('8bit'));

@@ -12,11 +12,13 @@
     "rig": "node rig/watch.js",
     "test": "node --test \"{rig,app,ui/src}/*.test.js\""
   },
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Casual chat for amateur radio digital modes",
   "main": "app/main.js",
   "devDependencies": {
     "@electron/packager": "^20.3.1",
+    "@fontsource/press-start-2p": "^6.0.0",
+    "@fontsource/vt323": "^6.0.1",
     "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.2",
     "@mantine/notifications": "^9.9.2",

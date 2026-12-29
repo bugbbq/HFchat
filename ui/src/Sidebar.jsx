@@ -30,7 +30,7 @@ function Heard() {
   const groups = GROUPS.map(([kind, title]) => ({ title, list: signals.filter(s => (s.kind === 'me' ? 'talk' : s.kind) === kind) })).filter(g => g.list.length);
   return (
     <section className="heard" aria-label="On the band">
-      <Group justify="space-between" className="head"><Title order={2} size="sm">On the band</Title><Button size="compact-xs" variant={view === ALL ? 'light' : 'subtle'} onClick={() => open(ALL)}>History</Button></Group>
+      <Group justify="space-between" className="head"><Title order={2} size="sm">On the band</Title><Group gap={4} wrap="nowrap">{[[HEARD, 'Listening'], [ALL, 'History']].map(([v, name]) => <Button key={v} size="compact-xs" variant={view === v ? 'light' : 'subtle'} aria-pressed={view === v} onClick={() => open(v)}>{name}</Button>)}</Group></Group>
       <ScrollArea.Autosize mah="44vh" scrollbars="y" type="auto"><div className="list">
         {groups.map(g => <div key={g.title}><Text size="xs" fw={600} c="dimmed" component="h3" className="group">{g.title}</Text><ul>{g.list.map(s => <Station key={s.id} s={s} practice={practice} tuned={view === HEARD && s.mode === mode && Math.abs(s.hz - hz) < 20} />)}</ul></div>)}
         {!groups.length && <Text size="sm" c="dimmed" px="xs">{listening ? 'No stations found yet. They appear here as soon as one is heard.' : 'Not listening.'}</Text>}</div>

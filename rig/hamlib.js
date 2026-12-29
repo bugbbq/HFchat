@@ -9,9 +9,9 @@ export const BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 export const PTT = ['RIG', 'RTS', 'DTR'];
 
 /** The rigctld that comes with HFchat, or else the one installed on this computer. */
-export function program(folder) { const own = folder && path.join(folder, 'hamlib', 'rigctld.exe'); return own && existsSync(own) ? own : 'rigctld'; }
+export function program(folder) { const own = folder && path.join(folder, 'hamlib', process.platform === 'win32' ? 'rigctld.exe' : 'rigctld'); return own && existsSync(own) ? own : 'rigctld'; }
 const run = (file, args, timeout = 15000) => new Promise((done, fail) => execFile(file, args, { timeout, windowsHide: true, maxBuffer: 4e6 }, (e, out) => (e && !out ? fail(e) : done(out))));
-const missing = e => (e.code === 'ENOENT' ? new Error(process.platform === 'darwin' ? "Hamlib isn't installed. In Terminal, run: brew install hamlib" : "Hamlib isn't installed. Install it first; on Ubuntu the package is libhamlib-utils.") : new Error(`Hamlib couldn't start (${e.message.split('\n')[0]})`));
+const missing = e => (e.code === 'ENOENT' ? new Error("HFchat's copy of Hamlib is missing. Download HFchat again.") : new Error(`Hamlib couldn't start (${e.message.split('\n')[0]})`));
 
 /** From "rigctld -l": [{ id, name, maker, status }], by name. */
 export function parseList(text) {

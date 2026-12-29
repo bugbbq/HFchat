@@ -30,11 +30,13 @@ export const list = words => (words.length < 2 ? words.join('') : `${words.slice
 /** now: send at once; otherwise the text goes in the message box. */
 export const STARTERS = [
   { id: 'cq', title: 'CQ', text: 'CQ CQ CQ de <MYCALL> <MYCALL> <MYCALL> pse k', now: true },
-  { id: 'answer', title: 'Answer', text: '<CALL> <CALL> de <MYCALL> <MYCALL>', now: true },
-  { id: 'report', title: 'Report', text: "Thanks for the call. You're <RST> <RST>. Name is <MYNAME>, in <MYQTH>. How copy?", now: true },
+  { id: 'answer', title: 'Answer', text: '<CALL> <CALL> de <MYCALL> <MYCALL> k', now: true },
+  { id: 'report', title: 'Report', text: "Thanks for the call. You're <RST> <RST>. Name is <MYNAME>, in <MYQTH>. How copy? k", now: true },
   { id: 'snr', title: 'SNR', text: 'Your signal here is <SNR> dB SNR.', now: true },
   { id: 'station', title: 'Station', text: 'Antenna here is <ANTENNA>. Grid is <MYLOC>.', now: true },
-  { id: 'again', title: 'Say again', text: 'Sorry, I missed some of that. Please say again.', now: true },
-  { id: '73', title: '73', text: 'Thanks for the chat, <NAME>! 73 sk', now: true },
+  { id: 'again', title: 'Say again', text: 'Sorry, I missed some of that. Please say again. k', now: true },
+  { id: '73', title: '73', text: 'Thanks for the chat, <NAME>! 73 <CALL> de <MYCALL> sk', now: true },
   { id: 'qrz', title: 'QRZ?', text: 'QRZ? de <MYCALL> <MYCALL> k', now: true },
 ];
+/** The same macros before 0.11, when HFchat still put callsigns and "k" around them. */
+export const WAS = { answer: '<CALL> <CALL> de <MYCALL> <MYCALL>', report: "Thanks for the call. You're <RST> <RST>. Name is <MYNAME>, in <MYQTH>. How copy?", again: 'Sorry, I missed some of that. Please say again.', 73: 'Thanks for the chat, <NAME>! 73 sk' };

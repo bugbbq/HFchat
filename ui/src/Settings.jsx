@@ -1,4 +1,4 @@
-import { Alert, Button, Divider, Group, Input, PasswordInput, SegmentedControl, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Divider, Group, Input, PasswordInput, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { RadioSetup } from './RadioSetup.jsx';
@@ -8,7 +8,7 @@ import { baseCall } from './calls.js';
 import { refresh } from './messages.js';
 import { fail, good } from './notes.jsx';
 import { PRACTICE, listen, rx } from './receiver.js';
-import { ask, settings, useStore } from './store.js';
+import { LOOKS, ask, settings, useStore } from './store.js';
 import { sendTest, setDrive, tx } from './transmit.js';
 import { SITES, useServices } from './services.js';
 import { txProblem } from '../../rig/bands.js';
@@ -31,7 +31,7 @@ function Station() {
     <TextInput label="Your grid square" description="Optional. Goes with the contacts you log." placeholder="Such as EM73" maxLength={6} value={grid} error={badGrid ? 'Such as EM73 or EM73AB' : null} onChange={e => { const v = e.currentTarget.value.toUpperCase(); setGrid(v); if (!v.trim() || /^[A-R]{2}\d{2}([A-X]{2})?$/.test(v.trim())) settings.set({ grid: v.trim() }); }} />
     <TextInput label="Your name" description="Optional, like the next two. Macros can use them." maxLength={60} value={s.name} onChange={e => settings.set({ name: e.currentTarget.value })} />
     <Group grow><TextInput label="Your town" maxLength={60} value={s.qth} onChange={e => settings.set({ qth: e.currentTarget.value })} /><TextInput label="Your antenna" maxLength={60} value={s.antenna} onChange={e => settings.set({ antenna: e.currentTarget.value })} /></Group>
-    <div><Text size="sm" fw={500} mb={4}>Color scheme</Text><SegmentedControl data={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }]} value={s.look} onChange={look => settings.set({ look })} /></div></Stack>;
+    <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} /></Stack>;
 }
 function Radio() {
   const { inputs, source, note, warn } = useStore(rx, x => x);
@@ -78,6 +78,6 @@ function Logging() {
 }
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);
-  return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg" centered><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab></Tabs.List>
+  return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg"><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab></Tabs.List>
     <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
 }

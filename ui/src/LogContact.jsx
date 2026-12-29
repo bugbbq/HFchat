@@ -42,7 +42,7 @@ export function LogContact({ session, call, close, openSettings }) {
     } catch (e) { fail("The contact wasn't logged")(e); setBusy(false); }
   }
   return (
-    <Dialog opened={!!session} onClose={close} title="Log contact" size="lg" centered>{f && <form onSubmit={save}>
+    <Dialog opened={!!session} onClose={close} title="Log contact" size="lg">{f && <form onSubmit={save}>
       {!mine && <Alert color="yellow" mb="md">Set your callsign first, so the log knows who made the contact. <Anchor component="button" type="button" size="sm" onClick={() => { close(); openSettings('station'); }}>Open setup</Anchor></Alert>}
       <SimpleGrid cols={3} spacing="md"><TextInput {...field('call', 'Callsign')} /><TextInput {...field('on', 'Start, UTC')} /><TextInput {...field('off', 'End, UTC')} />
         <Select {...field('band', 'Band', { data: BANDS, allowDeselect: false })} /><TextInput {...field('freq', 'Frequency, MHz')} /><Select {...field('mode', 'Mode', { data: Object.keys(MODES), allowDeselect: false })} />

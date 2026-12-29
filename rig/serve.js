@@ -25,7 +25,7 @@ export class Server {
       this.#ended = new Promise(done => { child.on('exit', code => done({ code })); child.on('error', error => done({ error })); });
       const fault = await this.#fault(); this.#bad = !!fault.why; this.report({ up: true, ...fault }); const { code, error } = await this.#ended; this.#child = null;
       if (this.#closed) return;
-      this.report({ up: false, why: error ? (error.code === 'ENOENT' ? "Hamlib isn't installed on this computer" : `Hamlib couldn't start (${error.message})`) : explain(log, this) || `The connection to the radio stopped (${code}). Trying again.` });
+      this.report({ up: false, why: error ? (error.code === 'ENOENT' ? "HFchat's copy of Hamlib is missing. Download HFchat again." : `Hamlib couldn't start (${error.message})`) : explain(log, this) || `The connection to the radio stopped (${code}). Trying again.` });
       await sleep(this.retryMs);
     }
   }

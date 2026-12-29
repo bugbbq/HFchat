@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import net from 'node:net';
 import { test } from 'node:test';
 import { Rig, bandOf } from './rig.js';
+const FILE = process.env.HFCHAT_RIGCTLD || 'rigctld';
 
 const FAST = { pollMs: 20, retryMs: 40, timeoutMs: 300 };
 const until = async (rig, want) => {
@@ -91,11 +92,11 @@ test('bands and bad ports', () => {
   assert.throws(() => new Rig({ port: 'abc' }), /valid port/);
 });
 
-const hamlib = spawnSync('rigctld', ['--version']).status === 0;
+const hamlib = spawnSync(FILE, ['--version']).status === 0;
 for (const extra of [[], ['--vfo']]) {
   test(`real rigctld ${extra.join('')} shared with another app`, { skip: !hamlib && 'Hamlib is not installed' }, async t => {
     const free = await fake(t, normal), port = free.port; free.close();
-    const d = spawn('rigctld', ['-m', '1', '-T', '127.0.0.1', '-t', String(port), ...extra], { stdio: 'ignore' });  // model 1: simulated radio
+    const d = spawn(FILE, ['-m', '1', '-T', '127.0.0.1', '-t', String(port), ...extra], { stdio: 'ignore' });  // model 1: simulated radio
     t.after(() => d.kill());
     const rig = begin(t, { port });
     assert.equal((await until(rig, x => x.status === 'connected')).freq, 145000000);
@@ -120,9 +121,9 @@ test('tuning: sets frequency then mode, only when asked', async t => {
   await assert.rejects(rig.tune(11000000, 'PKTUSB'), /outside the ham bands/); await assert.rejects(rig.tune(7070000, 'X\nT 1'), /Unknown radio mode/);
   keyed = 1; await assert.rejects(rig.tune(14070000, 'PKTUSB'), /transmitting/); assert.equal(hz, 7070000);
 });
-test('real rigctld: tuning', { skip: spawnSync('rigctld', ['--version']).error && 'Hamlib not installed' }, async t => {
+test('real rigctld: tuning', { skip: spawnSync(FILE, ['--version']).error && 'Hamlib not installed' }, async t => {
   for (const extra of [[], ['--vfo']]) {
-    const port = 45320 + extra.length, p = spawn('rigctld', ['-m', '1', '-T', '127.0.0.1', '-t', port, ...extra]); t.after(() => p.kill());
+    const port = 45320 + extra.length, p = spawn(FILE, ['-m', '1', '-T', '127.0.0.1', '-t', port, ...extra]); t.after(() => p.kill());
     const rig = begin(t, { port, timeoutMs: 3000 }); await until(rig, x => x.status === 'connected');
     await rig.tune(14090000, 'PKTUSB'); const st = await until(rig, x => x.freq === 14090000); assert.equal(st.mode, 'PKTUSB'); assert.equal(st.band, '20m');
   }

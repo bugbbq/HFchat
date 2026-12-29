@@ -155,13 +155,16 @@ async function findInputs() {
 // ---- Waterfall
 // Mantine's blue, from the page's background up to the strongest signal.
 const DARK = [[0, 20, 20, 20], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 192, 252], [1, 255, 255, 255]], LIGHT = [[0, 241, 243, 245], [.3, 208, 235, 255], [.55, 77, 171, 247], [.8, 25, 113, 194], [1, 12, 55, 100]];
+// The 8-bit look has six flat colours, in blocks of 4 by 4.
+const FLAT = { dark: ['#000000', '#101040', '#0058d8', '#3cbcfc', '#f8b800', '#fcfcfc'], light: ['#d4ecfc', '#a4d4fc', '#3c9cfc', '#0058d8', '#c82000', '#000000'] }, LEVELS = [90, 120, 155, 190, 225, 256];
+const flat = list => { const rgb = list.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))); return Array.from({ length: 256 }, (_, i) => rgb[LEVELS.findIndex(l => i < l)]); };
 const ramp = STOPS => Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
 let db = null, floor = null; const power = new Float32Array(1200);
 /** Draws the waterfall on a canvas until the returned function is called. */
-export function paint(cv, dark) {
-  const COLORS = ramp(dark ? DARK : LIGHT);
-  const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, 1);
-  g.fillStyle = dark ? '#141414' : '#f1f3f5'; g.fillRect(0, 0, W, cv.height);
+export function paint(cv, dark, retro = false) {
+  const COLORS = retro ? flat(FLAT[dark ? 'dark' : 'light']) : ramp(dark ? DARK : LIGHT), B = retro ? 4 : 1, seen = new Float32Array(cv.width / B); let turn = 0;
+  const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, B);
+  g.fillStyle = retro ? FLAT[dark ? 'dark' : 'light'][0] : dark ? '#141414' : '#f1f3f5'; g.fillRect(0, 0, W, cv.height);
   const timer = setInterval(() => {
     if (!node || !analyser || deafSince) return;               // while sending, the radio gives no picture of the band
     db ??= new Float32Array(analyser.frequencyBinCount); analyser.getFloatFrequencyData(db);
@@ -169,8 +172,10 @@ export function paint(cv, dark) {
     const mid = Float32Array.from(db.subarray(100, 950)).sort()[425];
     floor = floor === null || Math.abs(mid - floor) > 15 ? mid : floor + (mid - floor) * .05;
     for (let i = 0; i < 1200; i++) power[i] += (10 ** (db[i] / 10) - power[i]) * .15;
-    for (let x = 0; x < W; x++) { const c = COLORS[Math.max(0, Math.min(255, (db[x] - floor + 4) * 6.5)) | 0]; line.data.set(c, x * 4); line.data[x * 4 + 3] = 255; }
-    g.drawImage(cv, 0, 0, W, cv.height - 1, 0, 1, W, cv.height - 1); g.putImageData(line, 0, 0);
+    for (let x = 0; x < W; x++) seen[x / B | 0] = Math.max(seen[x / B | 0], Math.min(255, (db[x] - floor + 4) * 6.5));
+    if (++turn % B) return;
+    for (let i = 0; i < W * B; i++) { line.data.set(COLORS[seen[i % W / B | 0] | 0], i * 4); line.data[i * 4 + 3] = 255; }
+    seen.fill(0); g.drawImage(cv, 0, 0, W, cv.height - B, 0, B, W, cv.height - B); g.putImageData(line, 0, 0);
   }, 125);
   return () => clearInterval(timer);
 }

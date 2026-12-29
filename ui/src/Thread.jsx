@@ -88,7 +88,7 @@ export function Thread({ openSettings }) {
         {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all && !tap ? 'Nothing from this station is saved yet.' : listening ? 'Nothing read here yet. Choose Listen in next to a station, or click a signal on the waterfall.' : "Choose your radio's sound input in Setup, or try a practice recording there."}</Text>}
       </div>
       {!all && <footer>{problem && <Text size="xs" c="red" mb="xs">{problem}</Text>}{bar ? <ListenBar calls={playing ? [] : recent.filter(c => c !== mine)} write={() => write(true)} /> : <Composer key={view} to={tap ? null : view} openSettings={openSettings} />}</footer>}
-      <Dialog opened={sure} onClose={() => ask(false)} title="Clear the history?" centered>
+      <Dialog opened={sure} onClose={() => ask(false)} title="Clear the history?">
         <Text size="sm">This removes every message that isn't in one of your chats. Your chats are kept. It can't be undone.</Text>
         <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => ask(false)}>Keep</Button><Button color="red" onClick={() => { ask(false); clearUnsorted().catch(fail("That couldn't be deleted")); }}>Clear history</Button></Group></Dialog>
       <LogContact session={logging} call={view} close={() => log(null)} openSettings={openSettings} />

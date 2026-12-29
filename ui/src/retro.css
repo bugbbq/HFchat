@@ -1,0 +1,21 @@
+/* The 8-bit look: the same layout with a game console's few flat colours, square pixels and hard edges. It comes on with
+   data-retro on <html>. A box drawn with four plain shadows has its corner pixels missing, as on those old screens. */
+[data-retro]{--ink:light-dark(#000,#fcfcfc);--pix:0 -2px var(--ink),0 2px var(--ink),-2px 0 var(--ink),2px 0 var(--ink);--thin:0 -2px var(--edge),0 2px var(--edge),-2px 0 var(--edge),2px 0 var(--edge);--edge:light-dark(#585858,#a8a8a8);--px:"Press Start 2P",monospace;
+  --pane:light-dark(#d4ecfc,#101030);--card:light-dark(#fff,#000);--line:2px solid var(--ink);--hover:light-dark(#a4d4fc,#202058);--bubble:light-dark(#ececec,#303050);--fall:light-dark(#d4ecfc,#000);
+  -webkit-font-smoothing:none;font-synthesis:none}
+[data-retro] h1,[data-retro] h2,[data-retro] h3,[data-retro] .mantine-Modal-title,[data-retro] .rig .num{font-family:var(--px);font-weight:400;font-size:12px;line-height:1.7;letter-spacing:0}
+[data-retro] h1{font-size:16px;line-height:1.4;color:#d82800;text-shadow:2px 2px var(--ink)}[data-retro][data-mantine-color-scheme=dark] h1{color:#f8b800;text-shadow:2px 2px #a81000}[data-retro] .rig .num{font-size:14px}
+[data-retro] svg{shape-rendering:crispEdges;stroke-linecap:square;stroke-linejoin:miter}[data-retro] svg[stroke-width="1.5"]{stroke-width:2}
+[data-retro] .mantine-Button-root,[data-retro] .mantine-Badge-root{font-family:var(--px);font-weight:400;font-size:10px;letter-spacing:0}[data-retro] .mantine-Badge-root{font-size:8px;height:auto;min-height:18px;line-height:18px;border:2px solid;padding-inline:6px}
+[data-retro] .mantine-Button-root[data-size^=compact],[data-retro] h3.group{font-size:8px}[data-retro] h3.group{padding-bottom:10px}
+[data-retro] .mantine-Button-root{border:0}[data-retro] .mantine-Button-root:not([data-variant=subtle],[data-variant=light]){box-shadow:var(--pix),inset -2px -2px rgb(0 0 0/.28),inset 2px 2px rgb(255 255 255/.35)}
+[data-retro] .mantine-Button-root:not([data-variant=subtle],[data-variant=light]):active{box-shadow:var(--pix),inset 2px 2px rgb(0 0 0/.35);transform:none}[data-retro] .mantine-Button-root:not([data-variant=subtle],[data-variant=light]):disabled{box-shadow:var(--thin)}
+[data-retro] .mantine-Input-input,[data-retro] .station,[data-retro] .sig{border:0;box-shadow:var(--thin)}[data-retro] .mantine-Input-input:focus{box-shadow:0 -2px var(--mantine-primary-color-filled),0 2px var(--mantine-primary-color-filled),-2px 0 var(--mantine-primary-color-filled),2px 0 var(--mantine-primary-color-filled)}
+[data-retro] .mantine-Menu-dropdown,[data-retro] .mantine-Popover-dropdown,[data-retro] .mantine-Select-dropdown,[data-retro] .mantine-Modal-content,[data-retro] .mantine-Notification-root{border:0;box-shadow:var(--pix),6px 6px rgb(0 0 0/.35)}
+[data-retro] .station{margin:0 2px 12px}[data-retro] .station[data-tuned],[data-retro] .station[data-kind=you],[data-retro] .station[data-kind=with]{box-shadow:var(--pix),inset 4px 0 var(--mantine-primary-color-filled)}
+[data-retro] .m .line p{margin:2px;box-shadow:var(--pix)}[data-retro] .m{padding-block:2px}[data-retro] .copy .out{background:none;text-decoration:underline 2px}
+[data-retro] .fall canvas{image-rendering:pixelated}[data-retro] .hz{font-family:var(--px);font-size:8px;line-height:12px}
+[data-retro] .mantine-Slider-thumb{border-radius:0;border:2px solid var(--ink);background:#d82800}[data-retro] .mantine-Switch-thumb,[data-retro] .mantine-Switch-track{border-radius:0}
+[data-retro] .row[aria-current=true] .name::before{content:"\25B6";font-size:10px;margin-right:6px}
+[data-retro] .m[data-live] .line p::after{content:"\2588"}
+@media(prefers-reduced-motion:no-preference){[data-retro] .m[data-live] .line p::after{animation:blink 1s steps(2,jump-none) infinite}@keyframes blink{to{opacity:0}}}

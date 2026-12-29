@@ -26,11 +26,11 @@ export function OnAir() {
 }
 
 /**
- * The message box, with the callsigns HFchat adds shown faintly around the text. While it is being sent, what is out so far is
- * marked (`out` letters in all, `sent` of the typed ones), and what is still to come can be changed.
+ * The message box. While its message is being sent, the callsigns HFchat adds show faintly around the text, what is out so far
+ * is marked (`out` letters in all, `sent` of the typed ones), and what is still to come can be changed.
  */
 function Box({ value, sent, out, live, around, onSend, ...rest }) {
-  const area = useRef(), copy = useRef(), ghost = useRef(), { before, after, body } = around, tail = Math.max(0, out - before.length - body);
+  const area = useRef(), copy = useRef(), ghost = useRef(), { before, after, body } = around ?? { before: '', after: '', body: 0 }, tail = Math.max(0, out - before.length - body);
   // The marked copy lies exactly over the real text, which is made see-through but keeps its cursor.
   useLayoutEffect(() => {
     const a = area.current, c = copy.current, s = getComputedStyle(a);
@@ -42,8 +42,8 @@ function Box({ value, sent, out, live, around, onSend, ...rest }) {
     <div className="box" data-live={live || undefined}>
       <Textarea ref={area} autosize minRows={1} maxRows={6} maxLength={2000} value={value} aria-label="Message" {...rest} onScroll={() => { if (copy.current) copy.current.scrollTop = area.current.scrollTop; }}
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend(); } }} />
-      <div className="copy" ref={copy} aria-hidden="true"><span className="ghost first" ref={ghost}><span className={live ? 'out' : undefined}>{live ? before.slice(0, out) : ''}</span>{live ? before.slice(out) : before}</span>
-        {live ? <><span className="out">{value.slice(0, sent)}</span>{value.slice(sent)}</> : <span className="under">{value}</span>}{value.trim() && <span className="ghost"><span className={live ? 'out' : undefined}>{live ? after.slice(0, tail) : ''}</span>{live ? after.slice(tail) : after}</span>}{'\u200b'}</div>
+      <div className="copy" ref={copy} aria-hidden="true"><span className="ghost first" ref={ghost}><span className="out">{before.slice(0, out)}</span>{before.slice(out)}</span>
+        {live && <><span className="out">{value.slice(0, sent)}</span>{value.slice(sent)}<span className="ghost"><span className="out">{after.slice(0, tail)}</span>{after.slice(tail)}</span></>}{'\u200b'}</div>
     </div>);
 }
 // What is known about a contact, for variables in macros. Reports count only from the current session.
@@ -61,7 +61,7 @@ function facts(to) {
 /** Asks for whatever a macro needs that isn't known yet. */
 function Gaps({ want, close }) {
   const [v, set] = useState({}); useEffect(() => { set({}); }, [want]); const names = want?.missing ?? [], ready = names.every(n => v[n]?.trim());
-  return <Dialog opened={!!want} onClose={close} title="Fill in the rest" centered><form onSubmit={e => { e.preventDefault(); if (!ready) return; close(); want.done(Object.fromEntries(names.map(n => [n, v[n].trim()]))); }}>
+  return <Dialog opened={!!want} onClose={close} title="Fill in the rest"><form onSubmit={e => { e.preventDefault(); if (!ready) return; close(); want.done(Object.fromEntries(names.map(n => [n, v[n].trim()]))); }}>
     {names.map((n, i) => <TextInput key={n} mt={i ? 'md' : 0} label={TAGS[n][0]} description={OURS[n] ? 'Saved in Setup, under Station.' : null} placeholder={n === 'RST' ? 'Such as 599' : undefined} maxLength={60} data-autofocus={!i || undefined} value={v[n] ?? ''} onChange={e => set({ ...v, [n]: e.currentTarget.value })} />)}
     <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit" disabled={!ready}>{want?.now ? 'Send' : 'Put in message box'}</Button></Group></form></Dialog>;
 }
@@ -108,7 +108,7 @@ export function Composer({ to, openSettings }) {
       go(text, draft, true, `macro ${m.id}`);
     });
   };
-  const around = s.call ? frame(live ? value : ready.text, { to: live ? t.to : to, mine: s.call, mode: s.mode, ...(live ? { bare: t.bare } : {}) }) : { before: '', after: '', body: 0 };
+  const around = live ? frame(value, { to: t.to, mine: s.call, mode: s.mode, bare: t.bare }) : null;
   const hint = live ? (t.phase === 'starting' ? 'Getting ready to send' : t.phase === 'stopping' ? 'Going back to receive' : t.full ? "That's your time limit. The rest stays here for the next message." : t.closed ? 'Finishing. Anything more stays here for the next message.' : 'On the air. Keep typing to add more.')
     : busy ? (t.chat === 'tune' ? 'Sending a steady tone' : t.chat === 'test' ? 'Sending the test' : t.to ? `On the air to ${t.to}` : 'On the air') : full && hearing ? 'Someone is still sending here. Wait until they finish, then press Send.' : ready.missing.length ? 'HFchat will ask for what it needs before sending' : full && ready.text !== value ? <>Goes out as: {full.length > 90 ? `${full.slice(0, 60)}…${full.slice(-26)}` : full}</> : `Sends on ${mhz(r.rig.freq ?? 0)} MHz in ${s.mode} at ${s.hz} Hz`;
   return (<>

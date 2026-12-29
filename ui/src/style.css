@@ -45,7 +45,7 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .stop.stop{position:fixed;right:var(--mantine-spacing-md);bottom:var(--mantine-spacing-md);z-index:1000;box-shadow:var(--mantine-shadow-xl)}
 .box{position:relative;flex:1;min-width:0}.box[data-live] textarea{color:transparent;caret-color:var(--mantine-color-text);scrollbar-width:none}
 .copy{position:absolute;overflow:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word;color:var(--mantine-color-text)}
-.copy .under{visibility:hidden}.ghost{color:var(--mantine-color-dimmed);text-indent:0}.ghost.first{position:absolute;white-space:pre}
+.ghost{color:var(--mantine-color-dimmed);text-indent:0}.ghost.first{position:absolute;white-space:pre}
 .level{position:relative}.level i{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--mantine-color-text)}
 .emoji{margin-right:6px}.pick{font-size:24px;line-height:1}.snr{min-width:84px}.end{margin-top:var(--mantine-spacing-xs)}
 .copy .out{color:var(--mantine-primary-color-light-color);background:var(--mantine-primary-color-light)}

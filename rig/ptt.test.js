@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Transmitter } from '../app/transmit.js';
 import { txProblem } from './bands.js';
 import { Ptt } from './ptt.js';
+const FILE = process.env.HFCHAT_RIGCTLD || 'rigctld';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms)), until = async (f, ms = 6000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error('took too long'); await sleep(5); } };
 async function radio(t, { vfo = 0 } = {}) {
@@ -17,6 +18,7 @@ async function radio(t, { vfo = 0 } = {}) {
     s.on('data', d => { for (const l of String(d).trim().split('\n')) {
       r.heard.push(l); if (r.mute) continue;
       if (l.includes('chk_vfo')) s.write(`ChkVFO: ${vfo}\n`);
+      else if (r.none && /^\+t/i.test(l)) s.write(l[1] === 'T' ? 'set_ptt: 1\nRPRT -1\n' : 'get_ptt:\nRPRT -11\n');
       else if (l.startsWith('+T')) { if (l.endsWith('0') && r.refuse-- > 0) { s.write('set_ptt:\nRPRT -5\n'); continue; } r.on = l.endsWith('1'); if (r.on && r.lost) { r.mute = true; setTimeout(() => { r.mute = false; }, 500); continue; } s.write('set_ptt:\nRPRT 0\n'); }
       else if (l.startsWith('+t')) s.write(`get_ptt:\nPTT: ${+r.on}\nRPRT 0\n`);
     } });
@@ -63,16 +65,16 @@ test('the separate program: if it is killed itself, another one releases the rad
   await x.key({ host: '127.0.0.1', port: r.port }, 60); x.stop(); await until(() => !x.busy); assert.equal(r.on, false);           // and works again
   r.on = true; await assert.rejects(x.key({ host: '127.0.0.1', port: r.port }, 60), /already/); assert.equal(x.busy, false);
 });
-test('real rigctld', { skip: spawnSync('rigctld', ['--version']).error && 'Hamlib not installed' }, async t => {
+test('real rigctld', { skip: spawnSync(FILE, ['--version']).error && 'Hamlib not installed' }, async t => {
   for (const extra of [[], ['--vfo']]) {
-    const port = 45420 + extra.length, d = spawn('rigctld', ['-m', '1', '-P', 'RIG', '-T', '127.0.0.1', '-t', port, ...extra], { stdio: 'ignore' }); t.after(() => d.kill()); await sleep(500);
+    const port = 45420 + extra.length, d = spawn(FILE, ['-m', '1', '-P', 'RIG', '-T', '127.0.0.1', '-t', port, ...extra], { stdio: 'ignore' }); t.after(() => d.kill()); await sleep(500);
     const p = make(t, { port }, { timeoutMs: 2000 }), ask = async () => { const s = net.connect(port, '127.0.0.1'); s.write(`+t${extra.length ? ' currVFO' : ''}\n`); const [d] = await once(s, 'data'); s.destroy(); return /PTT: 1/.test(d); };
     await p.key(10); assert.equal(await ask(), true); await p.release('Stopped'); assert.equal(await ask(), false);
   }
 });
-test('real rigctld without push-to-talk: says so and carries on', { skip: spawnSync('rigctld', ['--version']).error && 'Hamlib not installed' }, async t => {
-  const d = spawn('rigctld', ['-m', '1', '-T', '127.0.0.1', '-t', 45431], { stdio: 'ignore' }); t.after(() => d.kill()); await sleep(500);
-  const p = make(t, { port: 45431 }, { timeoutMs: 2000 }); await assert.rejects(p.key(10), /refused to put the radio on transmit/); assert.equal(p.held, false);
+test('a radio without push-to-talk: says so and carries on', async t => {
+  const r = await radio(t); r.none = true;                                  // the replies are those of Hamlib 4.5.5
+  const p = make(t, r); await assert.rejects(p.key(10), /refused to put the radio on transmit/); assert.equal(p.held, false);
 });
 test('when sending is allowed', () => {
   const ok = { status: 'connected', mode: 'PKTUSB', freq: 14070000 }; assert.equal(txProblem(ok, 1500, 31), '');

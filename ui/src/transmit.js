@@ -139,10 +139,10 @@ export const setDrive = drive => { settings.set({ drive }); if (now?.gain && !no
 
 /**
  * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.
- * `chat` names the box, so more can be typed there meanwhile; `from` names the button. `canned`: the text is HFchat's own, so it isn't put back.
+ * `chat` names the box, so more can be typed there meanwhile; `from` names the button. `canned`: a macro or CQ, sent just as it is, without callsigns around it, and not put back in the box.
  */
 export async function send(typed, to, chat, canned = false, from = 'send') {
-  const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
+  const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
   try {
     const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed, from, bare });
     const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;

@@ -7,7 +7,7 @@ import { MODES, callingHz, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { SPAN, goTo, paint, pick, pickAt, rx, select } from './receiver.js';
 import { tx } from './transmit.js';
-import { settings, useLook, useStore } from './store.js';
+import { settings, useLook, useRetro, useStore } from './store.js';
 
 const pct = hz => `${hz / SPAN * 100}%`;
 // Labels that would overlap go on the next line down.
@@ -25,7 +25,7 @@ function Labels() {
 export function Receiver({ openSettings }) {
   const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
   const { note, warn, checking, rig, level, hidden, snr, last } = useStore(rx, s => s), active = useStore(chat, s => s.active), sending = useStore(tx, s => s.phase !== 'idle');
-  const dark = useLook() === 'dark'; useEffect(() => paint(canvas.current, dark), [dark]);
+  const dark = useLook() === 'dark'; const retro = useRetro(); useEffect(() => paint(canvas.current, dark, retro), [dark, retro]);
   const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null, on = rig.status === 'connected', away = meet && Math.abs(rig.freq - meet) > 500;
   const keys = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d && e.target === e.currentTarget) { e.preventDefault(); select(mode, hz + d); } };
   return (
@@ -40,7 +40,7 @@ export function Receiver({ openSettings }) {
         <Badge variant="light" tt="none" color={sending ? 'red' : active || checking ? 'blue' : 'gray'}>{sending ? 'Sending' : checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
         <div className="snr" title="Signal-to-noise ratio, with the noise taken in 2500 Hz, as in WSJT-X"><Text size="xs" c="dimmed" lh={1.3}>{snr === null && last !== null ? 'Last signal' : 'Signal'}</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">{last === null ? 'None yet' : `${last} dB SNR`}</Text></div>
         <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : sending ? 'Not listening while you send' : note}</Text>
-        <Progress value={sending ? 0 : level * 100} w={96} size="sm" aria-label="Sound from the radio" />
+        {!sending && <Progress value={level * 100} w={96} size="sm" aria-label="Sound from the radio" />}
       </Group>
       {warn && <Alert color="red" icon={<IconAlertTriangle size={18} />} py="xs" radius={0}><Group justify="space-between"><Text size="sm">{note}</Text><Anchor component="button" size="sm" c="inherit" td="underline" onClick={openSettings}>Sound settings</Anchor></Group></Alert>}
       <div className="water"><div className="fall" role="slider" tabIndex={0} aria-label="Signal to decode, in hertz" aria-valuemin={100} aria-valuemax={2900} aria-valuenow={hz} onKeyDown={keys}

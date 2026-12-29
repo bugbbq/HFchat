@@ -24,9 +24,9 @@ export function MacroEditor() {
     const m = { id: old?.id ?? crypto.randomUUID(), title: f.title.trim(), text: f.text.trim(), now: f.now }; settings.set({ macros: old ? macros().map(x => (x.id === id ? m : x)) : [...macros(), m] }); close();
   };
   return (
-    <Dialog opened={!!id} onClose={close} title={old ? 'Edit macro' : 'New macro'} size="lg" centered><form onSubmit={save}>
+    <Dialog opened={!!id} onClose={close} title={old ? 'Edit macro' : 'New macro'} size="lg"><form onSubmit={save}>
       <TextInput label="Name" description="Shown on the button." value={f.title} error={bad.title} maxLength={20} data-autofocus onChange={e => set({ ...f, title: e.currentTarget.value })} />
-      <Textarea ref={area} mt="md" label="What it sends" description="Your callsigns are added for you, unless the text has them already." autosize minRows={3} maxRows={8} maxLength={1000} value={f.text} error={bad.text} spellCheck={false} onChange={e => set({ ...f, text: e.currentTarget.value })} />
+      <Textarea ref={area} mt="md" label="What it sends" description="It's sent just as you write it. Use variables to add callsigns." autosize minRows={3} maxRows={8} maxLength={1000} value={f.text} error={bad.text} spellCheck={false} onChange={e => set({ ...f, text: e.currentTarget.value })} />
       <Menu position="bottom-start" shadow="md" width={330}><Menu.Target><Button mt="xs" size="xs" variant="default" leftSection={<IconVariable size={16} stroke={1.5} />}>Insert variable</Button></Menu.Target>
         <Menu.Dropdown mah={300} style={{ overflow: 'auto' }}>{Object.entries(TAGS).map(([t, [what]]) => <Menu.Item key={t} onClick={() => insert(`<${t}>`)} rightSection={<Code>{`<${t}>`}</Code>}>{what}</Menu.Item>)}</Menu.Dropdown></Menu>
       <Text size="xs" c="dimmed" mt={6}>The names are the same as in fldigi.</Text>

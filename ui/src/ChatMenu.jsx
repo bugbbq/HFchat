@@ -41,15 +41,15 @@ export function ChatDialogs() {
   };
   const start = e => { e.preventDefault(); const c = baseCall(to); if (!c) return setBad('Enter a callsign, such as W4XAB'); close(); keep(c).then(() => open(c), fail("The chat couldn't be added")); };
   return <>
-    <Dialog opened={what === 'emoji'} onClose={close} title={`Emoji for ${call}`} centered><EmojiPicker call={call} close={close} /></Dialog>
-    <Dialog opened={what === 'new'} onClose={close} title="New chat" centered><form onSubmit={start}>
+    <Dialog opened={what === 'emoji'} onClose={close} title={`Emoji for ${call}`}><EmojiPicker call={call} close={close} /></Dialog>
+    <Dialog opened={what === 'new'} onClose={close} title="New chat"><form onSubmit={start}>
       <TextInput label="Callsign" description="Earlier messages from this station come along. Nothing is sent." placeholder="Such as W4XAB" value={to} error={bad} onChange={e => { set(e.currentTarget.value.toUpperCase()); setBad(''); }} maxLength={16} spellCheck={false} data-autofocus />
       <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit">Add chat</Button></Group></form></Dialog>
-    <Dialog opened={what === 'move'} onClose={close} title={`Move the chat with ${call}`} centered><form onSubmit={move}>
+    <Dialog opened={what === 'move'} onClose={close} title={`Move the chat with ${call}`}><form onSubmit={move}>
       <Autocomplete label="Move to" description="Pick a chat, or type any callsign." data={chats.map(c => c.call).filter(c => c !== call)} value={to} error={bad} onChange={v => { set(v.toUpperCase()); setBad(''); }} maxLength={16} spellCheck={false} data-autofocus />
       <Text size="sm" c="dimmed" mt="sm">Every message in it joins that chat, in order of time. Contacts you logged stay as they are.</Text>
       <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit">Move</Button></Group></form></Dialog>
-    <Dialog opened={what === 'delete'} onClose={close} title={`Delete the chat with ${call}?`} centered>
+    <Dialog opened={what === 'delete'} onClose={close} title={`Delete the chat with ${call}?`}>
       <Text size="sm">This removes every saved message with them, on all bands. Contacts you logged stay in your log. It can't be undone.</Text>
       <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Keep</Button><Button color="red" onClick={() => { close(); removeChat(call).catch(fail("That couldn't be deleted")); }}>Delete chat</Button></Group></Dialog>
   </>;
