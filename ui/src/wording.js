@@ -26,4 +26,9 @@ export function compose(typed, { to = null, mine, mode, bare = signs(typed, mine
   const over = jtty || /(^|\s)(k|kn|sk|bk|ar|cl)[.!]?$/i.test(body.text), before = to ? `${to} ${jtty ? 'DE' : 'de'} ${mine} ` : '', after = (to ? '' : ` ${jtty ? 'DE' : 'de'} ${mine}`) + (over ? '' : ' k');
   return { text: before + body.text + after, at: [...Array(before.length).fill(-1), ...body.at, ...Array(after.length).fill(Infinity)] };
 }
+/** What goes out around the typed text, to show beside it: { before, after, body } with body the length of the text between. */
+export function frame(typed, opts) {
+  const { text, at } = compose(typed.trim() ? typed : 'x', opts), before = at.filter(i => i === -1).length, after = at.filter(i => i === Infinity).length;
+  return { before: text.slice(0, before), after: typed.trim() ? text.slice(text.length - after) : '', body: text.length - before - after };
+}
 export const cq = (mine, mode) => (mode === 'JTTY' ? `CQ ${mine} CQ` : `CQ CQ CQ de ${mine} ${mine} ${mine} pse k`);

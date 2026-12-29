@@ -21,5 +21,5 @@ export async function respond(s) {
   for (let i = 0; i < 10 && !(chat.get().live || chat.get().thread.length); i++) await new Promise(r => setTimeout(r, 100));
   const sending = chat.get().active || rx.get().signals.some(x => x.on && x.mode === s.mode && Math.abs(x.hz - s.hz) < 20);
   if (sending || blocked(settings.get(), rx.get(), tx.get())) return drafts.set({ [s.call]: drafts.get()[s.call] || words });
-  const left = await send(words, s.call, s.call, true); if (left) drafts.set({ [s.call]: [left, drafts.get()[s.call]].filter(Boolean).join(' ') });
+  const left = await send(words, s.call, s.call, true, `respond ${s.call}`); if (left) drafts.set({ [s.call]: [left, drafts.get()[s.call]].filter(Boolean).join(' ') });
 }

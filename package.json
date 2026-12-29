@@ -12,7 +12,7 @@
     "rig": "node rig/watch.js",
     "test": "node --test \"{rig,app,ui/src}/*.test.js\""
   },
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Casual chat for amateur radio digital modes",
   "main": "app/main.js",
   "devDependencies": {
@@ -23,6 +23,7 @@
     "@tabler/icons-react": "^3.62.0",
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
+    "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "^8.4.6"

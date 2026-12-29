@@ -23,7 +23,7 @@ function Labels() {
 }
 export function Receiver({ openSettings }) {
   const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
-  const { note, warn, checking, rig, level, hidden } = useStore(rx, s => s), active = useStore(chat, s => s.active);
+  const { note, warn, checking, rig, level, hidden, snr, last } = useStore(rx, s => s), active = useStore(chat, s => s.active);
   const dark = useLook() === 'dark'; useEffect(() => paint(canvas.current, dark), [dark]);
   const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null, on = rig.status === 'connected', away = meet && Math.abs(rig.freq - meet) > 500;
   const keys = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -50, PageUp: 50 }[e.key]; if (d && e.target === e.currentTarget) { e.preventDefault(); select(mode, hz + d); } };
@@ -37,6 +37,7 @@ export function Receiver({ openSettings }) {
           <Select id="mode" size="sm" w={170} data={Object.keys(MODES)} value={mode} allowDeselect={false} onChange={m => select(m, hz)} />
           {meet && (away ? <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {mode} spot, {mhz(meet)}</Button> : <Text size="sm" c="dimmed">On the {mode} spot</Text>)}</Group>
         <Badge variant="light" tt="none" color={active || checking ? 'blue' : 'gray'}>{checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
+        <div className="snr" title="Signal-to-noise ratio, with the noise taken in 2500 Hz, as in WSJT-X"><Text size="xs" c="dimmed" lh={1.3}>{snr === null && last !== null ? 'Last signal' : 'Signal'}</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">{last === null ? 'None yet' : `${last} dB SNR`}</Text></div>
         <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : note}</Text>
         <Progress value={level * 100} w={96} size="sm" aria-label="Sound from the radio" />
       </Group>

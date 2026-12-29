@@ -83,6 +83,12 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - 0.9.0: doubtful letters, squelch, Olivia offer. The engine gives a mark for each character (`doubts` in `engine/modem.h`), which stays in step with the
   text through `ui/src/copy.js` and is saved in `messages.doubt`. The squelch hides text only; `active()` must not depend on it, because it is what
   keeps the operator from talking over someone. JTTY has a checksum, so it has neither marks nor squelch.
+- 0.10.0: signal strength (`engine/meter.h`: power in the signal's width over the median noise nearby, in 2500 Hz; within 1 dB of
+  simulated signals from -14 to 30 dB), stored with each message and used by `<SNR>`. HFchat can run `rigctld` itself: `rig/hamlib.js` (radios,
+  ports, command line), `rig/serve.js` (the separate program that runs it), `app/radio.js`. Windows kills a program's children with it unless
+  they are detached, so both helper programs are. When HFchat goes away, `serve.js` checks that the radio is on receive before it ends
+  `rigctld`. Tested by killing HFchat while sending, on Linux and with the Windows build under Wine. `rigctld` stays up when the serial
+  port can't be opened, and tries again when asked something.
 
 ## Next
 1. First JTTY contact on the air.

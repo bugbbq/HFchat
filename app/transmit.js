@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const PROGRAM = fileURLToPath(new URL('../rig/ptt.js', import.meta.url));
 
+/** Windows ends a program's children along with it, unless they are detached. These must outlive a crash, to release the radio. */
+export const APART = { execArgv: [], detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] };
+
 /** onState gets { on }, { on: false, why }, { stuck } and { off }, as described in rig/ptt.js. */
 export class Transmitter {
   #child = null; #next = 0; #asked = new Map(); #on = false; #at = null;
@@ -11,7 +14,7 @@ export class Transmitter {
   get busy() { return this.#on; }
   #start() {
     if (this.#child?.connected) return this.#child;
-    const c = this.#child = fork(PROGRAM, [], { execArgv: [], env: { ...process.env, HFCHAT_PTT: '1' }, stdio: 'ignore' });
+    const c = this.#child = fork(PROGRAM, [], { ...APART, env: { ...process.env, HFCHAT_PTT: '1' } });
     c.on('message', m => {
       if (m.id) { const a = this.#asked.get(m.id); this.#asked.delete(m.id); m.error ? a?.fail(new Error(m.error)) : a?.done(); return; }
       if (m.off) this.#on = false;

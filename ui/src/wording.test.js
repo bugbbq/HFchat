@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compose, cq } from './wording.js';
+import { compose, cq, frame as around } from './wording.js';
 const frame = (typed, to, mine, mode) => compose(typed, { to, mine, mode }).text;
 test('adds both callsigns, once', () => {
   assert.equal(frame(' Hi  there ', 'W4XAB', 'K1ABC', 'PSK31'), 'W4XAB de K1ABC Hi there k'); assert.equal(frame('Anyone on?', null, 'K1ABC', 'PSK31'), 'Anyone on? de K1ABC k');
@@ -14,4 +14,11 @@ test('every letter sent is traced to the one typed', () => {
   assert.equal(text, 'W4XAB de K1ABC Hi... ete ? ok k'); assert.equal(at.length, text.length);
   assert.deepEqual(at.slice(0, 15), Array(15).fill(-1)); assert.equal(typed[at[15]], 'H'); assert.equal(typed[at[text.indexOf('ok')]], 'o'); assert.deepEqual(at.slice(-2), [Infinity, Infinity]);
   assert.ok(at.every((v, i) => !i || v >= at[i - 1]));
+});
+test('what is shown around the message box is what goes out', () => {
+  for (const mode of ['PSK31', 'JTTY']) for (const to of ['W4XAB', null]) for (const typed of ['hello', 'bye sk', 'CQ de N0CALL k', '  two  words ']) {
+    const o = { to, mine: 'N0CALL', mode }, f = around(typed, o), { text } = compose(typed, o);
+    assert.equal(f.before.length + f.body + f.after.length, text.length); assert.ok(text.startsWith(f.before) && text.endsWith(f.after));
+  }
+  assert.deepEqual(around('', { to: 'W4XAB', mine: 'N0CALL', mode: 'PSK31' }), { before: 'W4XAB de N0CALL ', after: '', body: 1 });
 });

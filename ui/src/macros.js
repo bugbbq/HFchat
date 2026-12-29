@@ -7,7 +7,7 @@ function stamp(format, t, utc) {
 }
 /** tag: [what it is, in words; what to call it when it is missing] */
 export const TAGS = {
-  CALL: ['Their callsign', 'their callsign'], NAME: ['Their name', 'their name'], QTH: ['Their town', 'their town'], LOC: ['Their grid square', 'their grid square'], RST: ['The report you give them', 'the report you give them'], MYRST: ['The report they gave you', 'the report they gave you'],
+  CALL: ['Their callsign', 'their callsign'], NAME: ['Their name', 'their name'], QTH: ['Their town', 'their town'], LOC: ['Their grid square', 'their grid square'], RST: ['The report you give them', 'the report you give them'], SNR: ['Their signal, in dB', 'their signal in dB'], MYRST: ['The report they gave you', 'the report they gave you'],
   MYCALL: ['Your callsign', 'your callsign'], MYNAME: ['Your name', 'your name'], MYQTH: ['Your town', 'your town'], MYLOC: ['Your grid square', 'your grid square'], ANTENNA: ['Your antenna', 'your antenna'],
   FREQ: ['Frequency, in MHz', 'the frequency'], BAND: ['Band', 'the band'], MODE: ['Mode', 'the mode'], ZT: ['Time, UTC'], ZD: ['Date, UTC'], ZDT: ['Date and time, UTC'], LT: ['Time, local'], LD: ['Date, local'], LDT: ['Date and time, local'], VER: ['This app and its version'],
 };
@@ -32,6 +32,7 @@ export const STARTERS = [
   { id: 'cq', title: 'CQ', text: 'CQ CQ CQ de <MYCALL> <MYCALL> <MYCALL> pse k', now: true },
   { id: 'answer', title: 'Answer', text: '<CALL> <CALL> de <MYCALL> <MYCALL>', now: true },
   { id: 'report', title: 'Report', text: "Thanks for the call. You're <RST> <RST>. Name is <MYNAME>, in <MYQTH>. How copy?", now: true },
+  { id: 'snr', title: 'SNR', text: 'Your signal here is <SNR> dB SNR.', now: true },
   { id: 'station', title: 'Station', text: 'Antenna here is <ANTENNA>. Grid is <MYLOC>.', now: true },
   { id: 'again', title: 'Say again', text: 'Sorry, I missed some of that. Please say again.', now: true },
   { id: '73', title: '73', text: 'Thanks for the chat, <NAME>! 73 sk', now: true },

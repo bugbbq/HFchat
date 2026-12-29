@@ -1,24 +1,35 @@
-import { ActionIcon, Autocomplete, Button, Group, Menu, Text, TextInput } from '@mantine/core';
-import { IconArrowForwardUp, IconDotsVertical, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Autocomplete, Button, SimpleGrid, Group, Menu, Text, TextInput } from '@mantine/core';
+import { IconArrowForwardUp, IconDotsVertical, IconMoodSmile, IconStar, IconStarOff, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { baseCall } from './calls.js';
-import { chat, keep, moveChat, open, removeChat } from './messages.js';
+import { chat, keep, mark, moveChat, open, removeChat } from './messages.js';
 import { fail, good } from './notes.jsx';
 import { createStore, useStore } from './store.js';
 
 const asked = createStore({ what: null, call: null });
 export const newChat = () => asked.set({ what: 'new', call: null });
 /** The "more" button for one chat. */
-export const ChatMenu = ({ call, ...rest }) => (
+export const ChatMenu = ({ call, fav, ...rest }) => (
   <Menu position="bottom-end" shadow="md" width={220}>
     <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`More for ${call}`} title="More" {...rest}><IconDotsVertical size={18} stroke={1.5} /></ActionIcon></Menu.Target>
     <Menu.Dropdown>
+      <Menu.Item leftSection={<IconMoodSmile size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'emoji', call })}>Choose an emoji</Menu.Item>
+      <Menu.Item leftSection={fav ? <IconStarOff size={16} stroke={1.5} /> : <IconStar size={16} stroke={1.5} />} onClick={() => mark(call, { fav: !fav }).catch(fail("That couldn't be saved"))}>{fav ? 'Remove from favorites' : 'Add to favorites'}</Menu.Item><Menu.Divider />
       <Menu.Item leftSection={<IconArrowForwardUp size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'move', call })}>Move to another chat</Menu.Item>
       <Menu.Item color="red" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'delete', call })}>Delete chat</Menu.Item>
     </Menu.Dropdown>
   </Menu>);
 
+const EMOJI = [['📻', 'Radio'], ['📡', 'Antenna'], ['🎙️', 'Microphone'], ['⚡', 'Lightning'], ['🔋', 'Battery'], ['🛰️', 'Satellite'], ['🗼', 'Tower'], ['🌍', 'Globe'], ['⭐', 'Star'], ['❤️', 'Heart'], ['🔥', 'Fire'], ['🏆', 'Trophy'], ['👋', 'Wave'], ['😀', 'Smile'], ['😎', 'Cool'], ['🤠', 'Cowboy'], ['🧙', 'Wizard'], ['🎅', 'Santa'], ['🐶', 'Dog'], ['🐱', 'Cat'], ['🐻', 'Bear'], ['🦊', 'Fox'], ['🐢', 'Turtle'], ['🦅', 'Eagle'], ['🐟', 'Fish'], ['🐝', 'Bee'], ['🌲', 'Tree'], ['🌻', 'Sunflower'], ['🏔️', 'Mountain'], ['🏖️', 'Beach'], ['⛺', 'Tent'], ['🏠', 'House'], ['🚚', 'Truck'], ['🏍️', 'Motorcycle'], ['✈️', 'Airplane'], ['⛵', 'Sailboat'], ['🚂', 'Train'], ['🎣', 'Fishing'], ['🎸', 'Guitar'], ['⚽', 'Football'], ['♟️', 'Chess'], ['🍺', 'Beer'], ['☕', 'Coffee'], ['🍕', 'Pizza'], ['🌮', 'Taco'], ['🧀', 'Cheese'], ['🛠️', 'Tools'], ['💻', 'Computer']];
+/** The first emoji in some text, whole, or null. */
+const emojiIn = text => [...new Intl.Segmenter().segment(text)].map(s => s.segment).find(s => /\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|\u20e3/u.test(s)) ?? null;
+function EmojiPicker({ call, close }) {
+  const now = useStore(chat, s => s.chats.find(c => c.call === call)?.emoji), [bad, setBad] = useState(''), pick = emoji => { close(); mark(call, { emoji }).catch(fail("That couldn't be saved")); };
+  return <><SimpleGrid cols={8} spacing={4}>{EMOJI.map(([e, name]) => <ActionIcon key={e} size={44} variant={e === now ? 'light' : 'subtle'} color={e === now ? 'blue' : 'gray'} aria-label={name} title={name} aria-pressed={e === now} onClick={() => pick(e)}><span className="pick" aria-hidden>{e}</span></ActionIcon>)}</SimpleGrid>
+    <TextInput mt="md" label="Or any other" description="On Windows, press the Windows key and the period key to pick one." value="" error={bad} onChange={e => { const x = emojiIn(e.currentTarget.value); x ? pick(x) : setBad("That isn't an emoji"); }} />
+    <Group justify="space-between" mt="lg">{now ? <Button variant="subtle" color="red" onClick={() => pick(null)}>Remove emoji</Button> : <span />}<Button variant="default" onClick={close}>Cancel</Button></Group></>;
+}
 /** The questions those choices ask. Shown once, for whichever chat was picked. */
 export function ChatDialogs() {
   const { what, call } = useStore(asked, s => s), chats = useStore(chat, s => s.chats), [to, set] = useState(''), [bad, setBad] = useState(''), close = () => asked.set({ what: null });
@@ -30,6 +41,7 @@ export function ChatDialogs() {
   };
   const start = e => { e.preventDefault(); const c = baseCall(to); if (!c) return setBad('Enter a callsign, such as W4XAB'); close(); keep(c).then(() => open(c), fail("The chat couldn't be added")); };
   return <>
+    <Dialog opened={what === 'emoji'} onClose={close} title={`Emoji for ${call}`} centered><EmojiPicker call={call} close={close} /></Dialog>
     <Dialog opened={what === 'new'} onClose={close} title="New chat" centered><form onSubmit={start}>
       <TextInput label="Callsign" description="Earlier messages from this station come along. Nothing is sent." placeholder="Such as W4XAB" value={to} error={bad} onChange={e => { set(e.currentTarget.value.toUpperCase()); setBad(''); }} maxLength={16} spellCheck={false} data-autofocus />
       <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit">Add chat</Button></Group></form></Dialog>

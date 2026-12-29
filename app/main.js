@@ -6,8 +6,10 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { caps, ports, program, radios } from '../rig/hamlib.js';
 import { Rig } from '../rig/rig.js';
 import { txProblem } from '../rig/bands.js';
+import { RadioServer } from './radio.js';
 import { Store } from './store.js';
 import { Transmitter } from './transmit.js';
 import { Uploader, adifFile, cloudAddress, sendUdp } from './upload.js';
@@ -27,21 +29,24 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 app.commandLine.appendSwitch('disable-component-update');  // no downloads in the background
 
 let win = null, rig = null, store = null;
+const hamlib = program(process.resourcesPath), server = new RadioServer(hamlib, state => { trouble = state.why ?? ''; if (rig) tell(rig.state); }); let trouble = '', own = false;
 const tx = new Transmitter(state => { if (win && !win.isDestroyed()) win.webContents.send('tx', state); });
 async function transmit({ hz, width, seconds, longest } = {}) {
   const problem = txProblem(rig?.state, Number(hz), Number(width)); if (problem) throw new Error(problem);
   await tx.key({ host: rig.host, port: rig.port }, Number(seconds), Number(longest) || undefined);
 }
-const tell = state => { if (win && !win.isDestroyed()) win.webContents.send('rig', state); };
+// With HFchat's own rigctld, say what that is doing rather than that nothing answers.
+const tell = state => { if (state.status === 'connected') trouble = ''; if (own && state.status !== 'connected') state = { ...state, message: trouble || (state.status === 'no-radio' ? "The radio isn't answering. Check that it is on, and that the port and speed match its CAT settings." : 'Connecting to the radio') }; if (win && !win.isDestroyed()) win.webContents.send('rig', state); };
 
-ipcMain.on('rig', (event, { host, port } = {}) => {
+ipcMain.on('rig', (event, { host, port, radio } = {}) => {
   if (!ours(event.senderFrame?.url ?? '')) return;
-  tx.stop('The radio connection was changed'); rig?.removeAllListeners(); rig?.stop(); rig = null;
+  tx.stop('The radio connection was changed'); rig?.removeAllListeners(); rig?.stop(); rig = null; own = !!radio; trouble = '';
   try {
-    rig = new Rig({ host: String(host), port });
+    if (radio) { host = '127.0.0.1'; port = radio.port; server.start(radio).catch(e => { trouble = e.message; if (rig) tell(rig.state); }); } else server.stop();
+    rig = new Rig({ host: String(host), port, retryMs: own ? 700 : 3000 });
     rig.on('change', tell);
     rig.start();
-  } catch (e) { tell({ status: 'offline', message: e.message, freq: null, band: null, mode: null, passband: null }); }
+  } catch (e) { own = false; tell({ status: 'offline', message: e.message, freq: null, band: null, mode: null, passband: null }); }
 });
 
 // Logbook keys are kept encrypted by the computer's own password store. The page can set them but never read them back.
@@ -73,7 +78,7 @@ async function exportLog() {
 
 // The page can ask for these and nothing else.
 const ASK = {
-  chats: () => store.chats(), keep: call => store.keep(call), drop: call => store.drop(call), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call), moveChat: (from, to) => store.moveChat(from, to),
+  radios: () => radios(hamlib), caps: id => caps(hamlib, id), ports, mark: (call, m) => store.mark(call, m), chats: () => store.chats(), keep: call => store.keep(call), drop: call => store.drop(call), heard: () => store.heard(), save: m => store.save(m), move: (id, call) => store.move(id, call), moveChat: (from, to) => store.moveChat(from, to),
   thread: call => ({ messages: store.thread(call), bands: store.bands(call) }), find: words => store.find(words),
   seen: call => store.seen(call), remove: id => store.remove(id), removeChat: call => store.removeChat(call), removeUnsorted: () => store.removeUnsorted(),
   key: transmit, unkey: why => tx.stop(why ? String(why).slice(0, 200) : undefined), beat: () => tx.beat(), extend: seconds => tx.extend(Number(seconds)),
@@ -106,7 +111,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { tx.close(); rig?.removeAllListeners(); rig?.stop(); });
+  app.on('before-quit', () => { tx.close(); server.close(); rig?.removeAllListeners(); rig?.stop(); });
   app.on('will-quit', () => { store?.close(); store = null; });
   app.whenReady().then(() => {
     protocol.handle('app', req => {

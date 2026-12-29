@@ -86,6 +86,12 @@ export class Ptt {
   }
   /** Releases a radio that this object didn't key. */
   rescue() { this.#held = true; return this.release('Sending stopped unexpectedly'); }
+  /** For when rigctld is about to end: if the radio is transmitting, for whatever reason, release it first. */
+  async releaseIfKeyed(most = 3) {
+    for (let tries = 0; tries < most; tries++) {
+      try { const line = await this.#open(), on = await line.keyed(this.#vfo); line.close(); this.#line = null; if (on) await this.rescue(); return; } catch { await sleep(this.retryMs); }
+    }
+  }
   /** Puts the radio back on receive. Doesn't give up. */
   release(why = '') {
     this.#stop ||= why || 'Stopped';

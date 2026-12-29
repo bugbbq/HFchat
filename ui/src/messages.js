@@ -24,8 +24,8 @@ const sort = (m, final) => { const w = whose(m.text, { mine: settings.get().call
 function store(m) {
   if (m.practice) return Promise.resolve();
   m.unread = !!m.call && !m.me && !(chat.get().view === m.call && document.hasFocus());
-  const { id, t, call, me, text, guess, unread, freq, band, mode, hz } = m, doubt = m.doubt?.includes('?') ? m.doubt : null;
-  return ask('save', { id, t, call, me, text, doubt, guess, unread, freq, band, mode, hz }).catch(e => chat.set({ problem: `This message couldn't be saved (${e.message}).` }));
+  const { id, t, call, me, text, guess, unread, freq, band, mode, hz, snr } = m, doubt = m.doubt?.includes('?') ? m.doubt : null;
+  return ask('save', { id, t, call, me, text, doubt, guess, unread, freq, band, mode, hz, snr }).catch(e => chat.set({ problem: `This message couldn't be saved (${e.message}).` }));
 }
 export async function refresh() {
   const turn = ++loading, { view, words } = chat.get();
@@ -38,6 +38,8 @@ export function open(view) {
 }
 /** Puts a station on the chat list. Only the operator does this. */
 export async function keep(call) { await ask('keep', call); await refresh(); }
+/** Changes a chat's emoji, or whether it is a favourite. */
+export async function mark(call, change) { await ask('mark', call, change); await refresh(); }
 const kept = call => chat.get().chats.some(c => c.call === call);
 /** The messages on one signal in the last hour, whoever sent them. */
 export const spot = (all, at) => all.filter(m => near(m, at) && (m.practice || m.freq === at.freq) && !!m.practice === !!at.practice && m.t > Date.now() - 3600000);
@@ -78,7 +80,7 @@ async function mend(short, call) {
 }
 
 /** Text from the decoder for the tuned signal, whether that signal is on the air, and which letters are doubtful. */
-export function received(text, nowActive, marks) {
+export function received(text, nowActive, marks, heard) {
   const now = performance.now(), { mode, hz } = settings.get();
   if (active && !nowActive) idleSince = now;
   const flipped = active !== nowActive; active = nowActive;
@@ -87,8 +89,8 @@ export function received(text, nowActive, marks) {
   if (!live) { const skip = text.length - text.trimStart().length; text = text.slice(skip); doubt = doubt.slice(skip); }
   if (!text) { if (flipped) show(); return; }
   lastText = now;
-  live ??= { id: crypto.randomUUID(), t: Date.now(), text: '', doubt: '', call: null, me: false, guess: null, mode, hz, ...where() };
-  live.text += text; live.doubt += doubt; sort(live, false); show();
+  live ??= { id: crypto.randomUUID(), t: Date.now(), text: '', doubt: '', snr: null, sum: 0, n: 0, call: null, me: false, guess: null, mode, hz, ...where() };
+  live.text += text; live.doubt += doubt; if (heard?.n) { live.sum += heard.sum; live.n += heard.n; live.snr = Math.round(10 * Math.log10(live.sum / live.n)); } sort(live, false); show();
   saveTimer ||= setTimeout(async () => { saveTimer = 0; if (live) { await store(live); refresh(); } }, 1500);
 }
 /** Saves something the operator sent. */

@@ -11,9 +11,9 @@ import { txProblem } from '../../rig/bands.js';
 /**
  * phase: idle, starting, on or stopping. While a message goes out: `chat` is the chat it belongs to, `typed` the text in its box,
  * `sent` how many letters of that are out, `fixed` how many can't be changed any more, `left` the seconds to go, `closed` true
- * once it is too late to add more, and `full` true if what was typed last would pass the time limit.
+ * once it is too late to add more, `from` the button it was started with, `out` all letters sent so far, callsigns included, and `full` true if what was typed last would pass the time limit.
  */
-const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false };
+const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false, from: '', bare: false, out: 0 };
 export const tx = createStore({ ...IDLE, outputs: [], problem: '', stuck: false });
 const set = tx.set;
 
@@ -48,7 +48,7 @@ const count = (starts, at) => { let a = 0, b = starts.length; while (a < b) { co
 const typedBy = (me, n) => { if (!me.at) return 0; for (let i = Math.min(n, me.at.length) - 1; i >= 0; i--) if (me.at[i] >= 0) return me.at[i] === Infinity ? me.typed.length : me.at[i] + 1; return 0; };
 
 function progress(me) {
-  const heard = Math.max(0, me.pos - (me.ctx.outputLatency || 0) * RATE), was = tx.get(), next = { sent: typedBy(me, count(me.starts, heard)), fixed: typedBy(me, count(me.starts, me.pos + AHEAD)), left: Math.max(0, Math.ceil(me.seconds - heard / RATE)) };
+  const heard = Math.max(0, me.pos - (me.ctx.outputLatency || 0) * RATE), was = tx.get(), n = count(me.starts, heard), next = { out: n, sent: typedBy(me, n), fixed: typedBy(me, count(me.starts, me.pos + AHEAD)), left: Math.max(0, Math.ceil(me.seconds - heard / RATE)) };
   if (me.at && me.at[count(me.starts, me.pos + AHEAD) - 1] === Infinity) next.closed = true;
   if (Object.keys(next).some(k => next[k] !== was[k])) set(next);
 }
@@ -139,12 +139,12 @@ export const setDrive = drive => { settings.set({ drive }); if (now?.gain && !no
 
 /**
  * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.
- * `chat` names the box, so more can be typed there meanwhile. `canned`: the text is HFchat's own, so it isn't put back.
+ * `chat` names the box, so more can be typed there meanwhile; `from` names the button. `canned`: the text is HFchat's own, so it isn't put back.
  */
-export async function send(typed, to, chat, canned = false) {
+export async function send(typed, to, chat, canned = false, from = 'send') {
   const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
   try {
-    const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed });
+    const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed, from, bare });
     const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;
     if (n) await messages.sent({ t, text: r.done ? r.text : `${r.text.slice(0, n)}… (stopped)`, call: to, mode, hz });
     if (r.bad) set({ problem: `${r.why}. The message was cut short.` });
@@ -153,8 +153,8 @@ export async function send(typed, to, chat, canned = false) {
   } catch (e) { set({ problem: e.message }); const left = e.typed || typed; return canned ? left.slice(typed.length).trimStart() : left; }
 }
 /** Sends a tone where the next message would go, for setting the sound level, until Stop, a minute, or the time limit. */
-export async function tune() { try { const r = await run('Tune', settings.get().hz, 31, { text: '' }, { chat: 'tune' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
-export async function sendTest() { try { const r = await run('Test', 1500, 31, { text: `test de ${settings.get().call}` }, { chat: 'test' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
+export async function tune() { try { const r = await run('Tune', settings.get().hz, 31, { text: '' }, { chat: 'tune', from: 'tune' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
+export async function sendTest() { try { const r = await run('Test', 1500, 31, { text: `test de ${settings.get().call}` }, { chat: 'test', from: 'test' }); if (r.bad) set({ problem: r.why }); } catch (e) { set({ problem: e.message }); } }
 
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && now) { e.preventDefault(); e.stopPropagation(); stop(); } }, true);
 findOutputs(); navigator.mediaDevices.addEventListener('devicechange', findOutputs);

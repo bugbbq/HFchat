@@ -57,3 +57,10 @@ test('doubtful letters are saved with a message, also in a file from before they
   const s = new Store(file); s.save({ id: 'b', t: 2, call: 'W4XAB', text: 'hel', doubt: '..?' }); s.save({ id: 'b', t: 2, call: 'W4XAB', text: 'hello', doubt: '..?..' });
   assert.deepEqual(s.thread('W4XAB').map(m => [m.text, m.doubt]), [['before', null], ['hello', '..?..']]); s.close();
 });
+test('emoji, favorites and signal strength are kept, also in a file from before they were', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hfchat-')), file = path.join(dir, 'history.db'); t.after(() => rmSync(dir, { recursive: true }));
+  const old = new DatabaseSync(file); old.exec("CREATE TABLE chats (call TEXT PRIMARY KEY, t INTEGER NOT NULL) STRICT; INSERT INTO chats VALUES ('W4XAB', 1), ('K7XDE', 2), ('N0CALL', 3)"); old.close();
+  let s = new Store(file); s.mark('W4XAB', { emoji: '📻' }); s.mark('W4XAB', { fav: true }); s.mark('nobody', { fav: true }); s.save({ id: 'a', t: 5, call: 'K7XDE', text: 'hi', mode: 'PSK31', hz: 1500, snr: -7.6 });
+  s.close(); s = new Store(file); assert.deepEqual(s.chats().map(c => [c.call, c.emoji, c.fav]), [['W4XAB', '📻', 1], ['K7XDE', null, 0], ['N0CALL', null, 0]]); assert.equal(s.thread('K7XDE')[0].snr, -8);
+  s.moveChat('W4XAB', 'K7XDE'); const k = s.chats().find(c => c.call === 'K7XDE'); assert.deepEqual([k.emoji, k.fav], ['📻', 1]); s.mark('K7XDE', { emoji: null }); assert.equal(s.chats().find(c => c.call === 'K7XDE').emoji, null); s.close();
+});

@@ -24,7 +24,7 @@ export function LogContact({ session, call, close, openSettings }) {
     set({ call, on: stamp(session.start), off: stamp(session.end), band: session.band ?? '', freq: session.freq ? (session.freq / 1e6).toFixed(6) : '', mode: session.mode, qth: '', notes: '', ...details(session.messages) });
     setErrors({}); setBusy(false); setBook(null); setTo({});
   }, [session]);
-  const field = (k, label, more) => ({ label, value: f[k], error: errors[k], onChange: e => { const v = e?.currentTarget ? e.currentTarget.value : e; set({ ...f, [k]: v ?? '' }); setErrors({ ...errors, [k]: undefined }); }, ...more });
+  const field = (k, label, more) => ({ label, value: f[k] ?? '', error: errors[k], onChange: e => { const v = e?.currentTarget ? e.currentTarget.value : e; set({ ...f, [k]: v ?? '' }); setErrors({ ...errors, [k]: undefined }); }, ...more });
   async function save(e) {
     e.preventDefault();
     // Times are shown to the minute; an untouched one keeps its seconds.
@@ -46,7 +46,7 @@ export function LogContact({ session, call, close, openSettings }) {
       {!mine && <Alert color="yellow" mb="md">Set your callsign first, so the log knows who made the contact. <Anchor component="button" type="button" size="sm" onClick={() => { close(); openSettings('station'); }}>Open setup</Anchor></Alert>}
       <SimpleGrid cols={3} spacing="md"><TextInput {...field('call', 'Callsign')} /><TextInput {...field('on', 'Start, UTC')} /><TextInput {...field('off', 'End, UTC')} />
         <Select {...field('band', 'Band', { data: BANDS, allowDeselect: false })} /><TextInput {...field('freq', 'Frequency, MHz')} /><Select {...field('mode', 'Mode', { data: Object.keys(MODES), allowDeselect: false })} />
-        <TextInput {...field('rst_sent', 'Report you sent', { placeholder: 'Such as 599', maxLength: 10 })} /><TextInput {...field('rst_rcvd', 'Report you got', { placeholder: 'Such as 599', maxLength: 10 })} /><TextInput {...field('grid', 'Their grid square', { maxLength: 6 })} /></SimpleGrid>
+        <TextInput {...field('rst_sent', 'Report you sent', { placeholder: '599 or -08', maxLength: 10 })} /><TextInput {...field('rst_rcvd', 'Report you got', { placeholder: '599 or -08', maxLength: 10 })} /><TextInput {...field('grid', 'Their grid square', { maxLength: 6 })} /></SimpleGrid>
       <SimpleGrid cols={2} spacing="md" mt="md"><TextInput {...field('name', 'Their name', { maxLength: 100 })} /><TextInput {...field('qth', 'Their town', { maxLength: 100 })} /></SimpleGrid>
       <Textarea {...field('notes', 'Notes', { mt: 'md', autosize: true, minRows: 2, maxLength: 2000 })} />
       <Group mt="md" gap="lg">{Object.entries(SITES).filter(([s]) => keys[s]).map(([s, name]) => <Checkbox key={s} label={`Send to ${name}`} checked={on(s)} onChange={e => setTo({ ...to, [s]: e.currentTarget.checked })} />)}

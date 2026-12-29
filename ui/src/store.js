@@ -1,5 +1,6 @@
 import { useColorScheme } from '@mantine/hooks';
 import { useSyncExternalStore } from 'react';
+import { STARTERS } from './macros.js';
 
 /** A small shared state: set() merges, useStore() redraws whoever reads the part that changed. */
 export function createStore(state) {
@@ -16,7 +17,11 @@ export async function ask(what, ...args) {
 }
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; } })();
-export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', grid: '', name: '', qth: '', antenna: '', zoom: 1, tools: false, squelch: 50, macros: null, cloudStation: null, log4om: { on: false, host: '127.0.0.1', port: '2333' }, udp: { on: false, host: '127.0.0.1', port: '' }, look: 'auto', wrlBook: null, sendOn: false, output: '', outputLabel: '', drive: 20, limit: 180, ...saved });
+export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', grid: '', name: '', qth: '', antenna: '', zoom: 1, tools: false, squelch: 50, sayDb: true, radio: { model: null, name: '', link: 'serial', device: '', baud: 38400, ptt: 'RIG', pttDevice: '', civ: '', port: 4532 },
+  // Whoever set up a rigctld before HFchat could run one keeps it.
+  rigBy: Object.keys(saved).length ? 'other' : 'hfchat', macros: null, cloudStation: null, log4om: { on: false, host: '127.0.0.1', port: '2333' }, udp: { on: false, host: '127.0.0.1', port: '' }, look: 'auto', wrlBook: null, sendOn: false, output: '', outputLabel: '', drive: 20, limit: 180, ...saved });
+// Macros changed before there was one for the signal report get it too, once.
+if (saved.macros && !saved.sayDb) { const db = STARTERS.find(m => m.id === 'snr'); if (!saved.macros.some(m => m.id === 'snr')) settings.set({ macros: [...saved.macros, db] }); }
 settings.watch(() => localStorage.setItem('settings', JSON.stringify(settings.get())));
 
 /** 'light' or 'dark': the operator's choice, or the computer's. */

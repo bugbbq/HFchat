@@ -1,6 +1,8 @@
 import { Alert, Button, Divider, Group, Input, PasswordInput, SegmentedControl, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
+import { RadioSetup } from './RadioSetup.jsx';
+import { TxButton } from './TxButton.jsx';
 import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
 import { refresh } from './messages.js';
@@ -32,23 +34,21 @@ function Station() {
     <div><Text size="sm" fw={500} mb={4}>Color scheme</Text><SegmentedControl data={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }]} value={s.look} onChange={look => settings.set({ look })} /></div></Stack>;
 }
 function Radio() {
-  const s = useStore(settings, x => x), { inputs, source, note, warn } = useStore(rx, x => x), [host, setHost] = useState(s.host), [port, setPort] = useState(s.port), rig = useStore(rx, x => x.rig);
+  const { inputs, source, note, warn } = useStore(rx, x => x);
   const data = [{ group: 'Sound inputs', items: inputs.map(d => ({ value: d.id, label: d.label })) }, { group: 'Practice recordings', items: Object.entries(PRACTICE).map(([value, [, label]]) => ({ value, label: `Practice: ${label}` })) }];
-  const okPort = /^\d{1,5}$/.test(port) && port > 0 && port < 65536;
   return <Stack><Select label="Sound from the radio" description="On the FTdx10 this is usually called USB Audio CODEC." placeholder="Choose a sound input" data={data} value={source || null} allowDeselect={false} onChange={v => listen(v)} />
     <Text size="sm" c={warn ? 'red' : 'dimmed'} role="status" mt={-8}>{note}</Text><Divider />
-    <form onSubmit={e => { e.preventDefault(); if (host.trim() && okPort) { settings.set({ host: host.trim(), port }); radio.connect(host.trim(), port); } }}><Group align="flex-end" gap="xs" wrap="nowrap"><TextInput flex={2} label="rigctld address" value={host} spellCheck={false} onChange={e => setHost(e.currentTarget.value)} /><TextInput flex={1} label="Port" inputMode="numeric" value={port} onChange={e => setPort(e.currentTarget.value.trim())} /><Button type="submit" variant="default" disabled={!host.trim() || !okPort}>Connect</Button></Group></form>
-    <Text size="sm" c="dimmed" mt={-8}>{rig.status === 'connected' ? 'Connected to the radio.' : rig.message} HFchat shares rigctld with your other apps. It moves the radio only when you pick a band.</Text></Stack>;
+    <RadioSetup /></Stack>;
 }
 function Transmit() {
-  const s = useStore(settings, x => x), { outputs, phase, problem } = useStore(tx, x => x), rig = useStore(rx, x => x.rig), here = outputs.some(d => d.id === s.output);
+  const s = useStore(settings, x => x), { outputs, problem } = useStore(tx, x => x), rig = useStore(rx, x => x.rig), here = outputs.some(d => d.id === s.output);
   const why = !s.call ? 'Set your callsign first, under Station.' : !here ? 'Choose the sound output first.' : txProblem(rig, 1500, 31);
   return <Stack><Switch label="Let HFchat transmit" description="While this is off, nothing in HFchat can put your radio on transmit." checked={s.sendOn} onChange={e => settings.set({ sendOn: e.currentTarget.checked })} />
     <Select label="Sound to the radio" description="On the FTdx10 this is usually called USB Audio CODEC. Don't pick your speakers." placeholder="Choose a sound output" data={outputs.map(d => ({ value: d.id, label: d.label }))} value={here ? s.output : null} allowDeselect={false} onChange={id => settings.set({ output: id, outputLabel: outputs.find(d => d.id === id)?.label ?? '' })} />
     <Select label="Longest transmission" description="HFchat always goes back to receive by then. It won't start a message that would take longer." data={[[60, '1 minute'], [120, '2 minutes'], [180, '3 minutes'], [300, '5 minutes'], [540, '9 minutes']].map(([v, label]) => ({ value: String(v), label }))} value={String(s.limit)} allowDeselect={false} onChange={v => settings.set({ limit: Number(v) })} />
     <div><Text size="sm" fw={500}>Sound level</Text><Text size="xs" c="dimmed" mb="xs">Too much makes your signal wide and disturbs others. Start low, and raise it during the test only until the radio's ALC meter begins to move, then back it off a little.</Text>
       <Slider value={s.drive} onChange={setDrive} min={1} max={100} label={v => `${v}%`} thumbLabel="Sound level" /></div>
-    <Group justify="space-between" wrap="nowrap" align="flex-start"><Text size="sm" c="dimmed">{s.sendOn && why ? why : 'The test sends a steady tone for 8 seconds, then your callsign. Use a dummy load and low power the first time.'}</Text><Button style={{ flex: 'none' }} variant="default" disabled={!s.sendOn || !!why || phase !== 'idle'} onClick={sendTest}>Send test</Button></Group>
+    <Group justify="space-between" wrap="nowrap" align="flex-start"><Text size="sm" c="dimmed">{s.sendOn && why ? why : 'The test sends a steady tone for 8 seconds, then your callsign. Use a dummy load and low power the first time.'}</Text><TxButton from="test" style={{ flex: 'none' }} variant="default" disabled={!s.sendOn || !!why} onClick={sendTest}>Send test</TxButton></Group>
     {problem && <Alert color="red" py="xs">{problem}</Alert>}</Stack>;
 }
 function Cloud({ saved, changed }) {
