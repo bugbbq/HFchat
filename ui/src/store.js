@@ -16,7 +16,7 @@ export async function ask(what, ...args) {
 }
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; } })();
-export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', grid: '', name: '', qth: '', antenna: '', zoom: 1, tools: false, macros: null, cloudStation: null, log4om: { on: false, host: '127.0.0.1', port: '2333' }, udp: { on: false, host: '127.0.0.1', port: '' }, look: 'auto', wrlBook: null, sendOn: false, output: '', outputLabel: '', drive: 20, limit: 180, ...saved });
+export const settings = createStore({ mode: 'PSK31', hz: 1500, host: '127.0.0.1', port: '4532', source: '', label: '', call: '', grid: '', name: '', qth: '', antenna: '', zoom: 1, tools: false, squelch: 50, macros: null, cloudStation: null, log4om: { on: false, host: '127.0.0.1', port: '2333' }, udp: { on: false, host: '127.0.0.1', port: '' }, look: 'auto', wrlBook: null, sendOn: false, output: '', outputLabel: '', drive: 20, limit: 180, ...saved });
 settings.watch(() => localStorage.setItem('settings', JSON.stringify(settings.get())));
 
 /** 'light' or 'dark': the operator's choice, or the computer's. */

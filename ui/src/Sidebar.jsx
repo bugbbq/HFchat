@@ -17,7 +17,7 @@ function Station({ s, tuned, practice }) {
     <li className="station" data-kind={s.kind} data-tuned={tuned || undefined}>
       <Group justify="space-between" gap="xs" wrap="nowrap"><Text size="sm" fw={600} truncate>{s.kind === 'talk' && s.other ? <>{who} <Text span inherit fw={400} c="dimmed">with</Text> {s.other}</> : who}</Text><Text size="xs" c="dimmed" className="num">{s.on ? `${s.mode} · ${s.hz}` : ago(s.last)}</Text></Group>
       <Group gap={6} mt={6} wrap="nowrap">
-        {s.kind === 'you' && <Button size="compact-xs" aria-label={`Open a chat with ${s.call}`} disabled={practice} onClick={() => openChat(s)}>Open chat</Button>}
+        {s.kind === 'you' && <Button size="compact-xs" aria-label={`Open chat with ${s.call}`} disabled={practice} onClick={() => openChat(s)}>Open chat</Button>}
         {s.kind === 'cq' && <Button size="compact-xs" aria-label={`Respond to ${s.call}`} disabled={practice} title={practice ? 'Not with a practice recording' : `Calls ${s.call} and opens a chat`} onClick={() => respond(s)}>Respond</Button>}
         <Button size="compact-xs" variant="default" aria-label={`${tuned ? 'Listening' : 'Listen in'}, ${who} at ${s.hz} hertz`} aria-pressed={tuned} onClick={() => listenIn(s)}>{tuned ? 'Listening' : 'Listen in'}</Button></Group>
     </li>);

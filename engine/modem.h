@@ -2,6 +2,7 @@
 // GPL-3.0, because it builds on fldigi's modem sources.
 // Define RX_ONLY to leave out everything that makes a signal.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstring>
@@ -28,6 +29,11 @@ struct Modem {
   virtual std::string flush() { return ""; }                          // text still in the pipe
   virtual bool active() const = 0;                                    // is a signal being received?
   virtual double tuned() const = 0;                                   // where the signal really is, in Hz
+  // The squelch decides only which text is shown, never active(): whether someone is sending must not depend on it.
+  // Both are on one scale for all modes, 0 to 1, where a clean signal is near .9 and noise near .2. The usual setting is .4.
+  virtual void setSquelch(double) {}
+  virtual double steady() const { return active() ? 1 : 0; }          // how good the signal is now
+  std::string doubts;                                                 // for each character of the last text: '?' if it may be wrong, else '.'
   virtual double sure() const { return active() ? 1 : 0; }            // 1 or more: certain this is the right mode; 0: no sign of it
 };
 
@@ -43,6 +49,8 @@ class MfskModem : public Modem {
   // while the junk before the first strong block and after the last one is dropped.
   bool open = false, begun = false; double peak = 0;   // begun: a strong block has been seen
   struct Block { std::string text; double own; bool strong; };
+  static constexpr double doubtAt = 4;                 // most wrong letters are in blocks weaker than this
+  bool here = false;                                   // a signal is on the air, whatever the squelch
   std::deque<Block> held; double proof = 0, offset = 0; const double centre;
   std::string drain() {
     std::string out;
@@ -53,7 +61,8 @@ class MfskModem : public Modem {
       for (size_t i = 0; i < rx.BitsPerSymbol && rx.GetChar(c) > 0; i++) if (c >= 32 || c == '\n' || c == '\r') s += char(c);
       peak = std::max(b.SNR, open ? peak : 0);
       proof = b.Own >= 5 ? proof + std::min(b.Own, 12.0) / 14 : proof * .5;   // two strong blocks in a row, or three fair ones
-      held.push_back({s, b.Own, b.Own >= std::min(4.7, std::max(3.3, 0.6 * peak))});
+      held.push_back({s, b.Own, b.Own >= std::min(4.7, std::max(3.3, 0.6 * peak)) * std::min(1.0, openAt / 4)});
+      if (b.SNR >= 4) here = true;
       if (!open) {
         if (held.size() > 4) held.pop_front();
         if (b.SNR < openAt) continue;
@@ -68,9 +77,10 @@ class MfskModem : public Modem {
         if (f.strong && !(doubtful && held[1].own > 1.6 * f.own)) begun = true; else held.pop_front();
       }
       if (!begun) continue;
-      if (!held.empty() && (held.back().strong || held.size() > 8)) { for (auto& h : held) out += h.text; held.clear(); }
+      if (!held.empty() && (held.back().strong || held.size() > 8)) { for (auto& h : held) { out += h.text; doubts.append(h.text.size(), h.own < doubtAt ? '?' : '.'); } held.clear(); }
     }
-    if (open && rx.SignalToNoiseRatio() < 3.0) { open = begun = false; held.clear(); }
+    if (rx.SignalToNoiseRatio() < 3.0) here = false;
+    if (open && rx.SignalToNoiseRatio() < openAt * .75) { open = begun = false; held.clear(); }
     return out;
   }
  public:
@@ -107,12 +117,14 @@ class MfskModem : public Modem {
   }
 #endif
   std::string feed(const double* a, size_t n) override {
-    std::string s;
+    std::string s; doubts.clear();
     for (size_t i = 0; i < n; i += 1024) { rx.Process(const_cast<double*>(a + i), std::min<size_t>(1024, n - i)); s += drain(); }
     return s;
   }
-  std::string flush() override { rx.Flush(); return drain(); }
-  bool active() const override { return open; }
+  std::string flush() override { doubts.clear(); rx.Flush(); return drain(); }
+  bool active() const override { return here; }
+  void setSquelch(double x) override { openAt = x < .4 ? x * 10 : 4 + (x - .4) * 7.3; }
+  double steady() const override { double r = const_cast<MFSK_Receiver<double>&>(rx).SignalToNoiseRatio(); return std::clamp(r < 4 ? r / 10 : .4 + (r - 4) / 7.3, 0.0, 1.0); }
   double tuned() const override { return centre + offset; }
   double sure() const override { return open ? proof : 0; }
 };
@@ -125,8 +137,10 @@ class PskModem : public Modem {
   static constexpr long kHold = 40;      // symbols; it takes about this long to notice that a signal has gone
   // Reading text: rather than settling each bit by itself, several readings of the last letters are followed side by side, each
   // with its own idea of the carrier's phase, and the likeliest wins. Only real letters are possible, so one bad bit costs less.
-  struct Letter { unsigned char c; long from, at; };
+  struct Letter { unsigned char c; long from, at; double rival = 99; };   // rival: how much worse the best reading without this letter was
   struct Reading { double cost = 0; C ref = 0; unsigned code = 0; long from = 0; unsigned char last = ' '; bool junk = false; std::vector<Letter> text; };
+  static bool in(const Letter& l, const std::vector<Letter>& t) { for (const Letter& o : t) if (o.c == l.c && o.at == l.at) return true; return false; }
+  static void contest(Reading& won, const Reading& lost) { for (Letter& l : won.text) if (lost.cost - won.cost < l.rival && !in(l, lost.text)) l.rival = lost.cost - won.cost; }
   std::vector<Reading> readings{Reading()}; double noise = 1, power = 1; long symbols = 0; int accent = 0;
   struct Heard { double clear; bool open; } heard[256] = {};      // for each of the last symbols: how steady it was, 1 at best and about 0 for noise
   struct Codes { bool start[4096] = {}; short letter[4096]; Codes() { std::fill(letter, letter + 4096, short(-1)); for (int c = 0; c < 256; c++) { unsigned v = 0; for (const char* b = psk_varicode_encode((unsigned char)c); *b; b++) { v = v << 1 | unsigned(*b == '1'); if (v < 4096) start[v] = true; } if (v < 4096) letter[v] = short(c); } } };
@@ -157,7 +171,7 @@ class PskModem : public Modem {
     std::sort(next.begin(), next.end(), [](const Reading& a, const Reading& b) { return a.cost < b.cost; });
     std::vector<Reading> kept;
     for (Reading& n : next) {
-      bool same = false; for (const Reading& k : kept) if (k.code == n.code && k.last == n.last && k.junk == n.junk && k.from == n.from) { same = true; break; }
+      bool same = false; for (Reading& k : kept) if (k.code == n.code && k.last == n.last && k.junk == n.junk && k.from == n.from) { contest(k, n); same = true; break; }
       if (!same) kept.push_back(std::move(n)); if (kept.size() >= size_t(breadth)) break;
     }
     if (kept.empty()) kept.push_back(Reading());
@@ -166,15 +180,18 @@ class PskModem : public Modem {
     readings = std::move(kept);
   }
   double clear(const Letter& l) const { double s = 0, end = 0; long n = 0; for (long i = std::max(l.from, l.at - 200); i <= l.at; i++, n++) s += heard[i & 255].clear; for (long i = l.at - 3; i <= l.at; i++) end += heard[i & 255].clear / 4; return std::min(s / std::max(1L, n), end); }
+  void put(std::string& out, int c, bool doubtful) { if (c >= 128) { out += char(c < 192 ? 194 : 195); c = c < 192 ? c : c - 64; } out += char(c); doubts += doubtful ? '?' : '.'; }
   // Accented letters arrive as UTF-8 from newer programs and as single Latin-1 codes from older ones.
-  void print(unsigned char c, std::string& out) {
-    if (accent) { int a = accent; accent = 0; if (c >= 128 && c < 192) { out += char(a); out += char(c); return; } out += char(195); out += char(a - 64); }
-    if (c == 194 || c == 195) accent = c; else if (c >= 160) { out += char(c < 192 ? 194 : 195); out += char(c < 192 ? c : c - 64); } else if (c < 128) out += char(c);
+  void print(const Letter& l, std::string& out) {
+    int c = l.c; bool doubtful = l.rival < doubtAt;
+    if (accent) { int a = accent; accent = 0; if (c >= 128 && c < 192) { if (a == 195 || c >= 160) put(out, a == 195 ? c + 64 : c, doubtful); return; } put(out, a, doubtful); }
+    if (c == 194 || c == 195) accent = c; else if (c >= 160 || c < 128) put(out, c, doubtful);
   }
   // The oldest letters of the likeliest reading are settled; readings that disagree with them are dropped.
   void settle(std::string& out) {
     while (!readings[0].text.empty() && symbols - readings[0].text[0].at > kHold) {
-      Letter l = readings[0].text[0]; if (heard[l.at & 255].open) print(l.c, out);
+      Letter l = readings[0].text[0]; for (const Reading& h : readings) if (h.cost < l.rival && !in(l, h.text)) l.rival = h.cost;
+      if (heard[l.at & 255].open) print(l, out);
       std::vector<Reading> kept; for (Reading& h : readings) if (!h.text.empty() && h.text[0].at == l.at && h.text[0].c == l.c) { h.text.erase(h.text.begin()); kept.push_back(std::move(h)); }
       readings = std::move(kept);
     }
@@ -183,7 +200,7 @@ class PskModem : public Modem {
     // Of the last ones, those up to two unclear ones in a row: a single doubtful letter among clear ones belongs to the message.
     const std::vector<Letter>& t = readings[0].text; size_t end = all ? t.size() : 0;
     for (size_t i = 0; !all && i < t.size() && i < end + 2; i++) if (clear(t[i]) > keepAt) end = i + 1;
-    for (size_t i = 0; i < end; i++) if (heard[t[i].at & 255].open) print(t[i].c, out);
+    for (size_t i = 0; i < end; i++) if (heard[t[i].at & 255].open) print(t[i], out);
     Reading r = std::move(readings[0]); r.text.clear(); r.cost = 0; readings.clear(); readings.push_back(std::move(r));
   }
   static constexpr int kSteps = 16;      // receiver samples per symbol after decimation
@@ -253,6 +270,7 @@ class PskModem : public Modem {
   }
  public:
   // Text starts when a signal is this steady, and carries on through a fade until it is less than closeAt.
+  double doubtAt = 2;                                  // marks about 95 of 100 wrong letters; a third to a half of those marked are wrong
   double squelch = 0.4, searchAt = 40, keepAt = .6, drift = .3, slowest = .3, closeAt = .3, prior = 1; int breadth = 32; bool wasOpen = false;
   PskModem(double centre_, int rate = 1, double mfWidth = 1.25)
       : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_) {
@@ -284,7 +302,7 @@ class PskModem : public Modem {
   }
 #endif
   std::string feed(const double* x, size_t n) override {
-    std::string out;
+    std::string out; doubts.clear();
     for (size_t i = 0; i < n; i++) {
       bool take = ++count == dec; if (take) count = 0;
       C z = fir(lp, d1, p1, x[i] * std::polar(1.0, -nco), take);
@@ -302,10 +320,12 @@ class PskModem : public Modem {
     }
     return out;
   }
-  bool active() const override { return quality > squelch; }
+  bool active() const override { return quality > .4; }
+  void setSquelch(double x) override { squelch = x; closeAt = x * .75; }
+  double steady() const override { return std::min(1.0, quality); }
   double tuned() const override { return freq; }
   double sure() const override { return quality > squelch ? proof : 0; }
-  std::string flush() override { std::string s; if (wasOpen) finish(s, true); return s; }
+  std::string flush() override { std::string s; doubts.clear(); if (wasOpen) finish(s, true); return s; }
 };
 
 inline std::unique_ptr<Modem> makeModem(const std::string& mode, double centre) {

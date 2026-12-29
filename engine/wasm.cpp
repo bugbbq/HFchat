@@ -15,6 +15,9 @@ int rx_open(const char* mode, double centre) {
 }
 double* rx_buffer() { return samples; }                 // room for 4096 samples
 const char* rx_feed(int n) { text = modem && n > 0 && n <= 4096 ? modem->feed(samples, n) : ""; return text.c_str(); }
+const char* rx_doubts() { return modem ? modem->doubts.c_str() : ""; }   // for the text just read: '?' for each doubtful character, else '.'
+void rx_squelch(double x) { if (modem) modem->setSquelch(std::clamp(x, 0.0, 1.0)); }
+double rx_steady() { return modem ? modem->steady() : 0; }
 int rx_active() { return modem && modem->active(); }    // is a signal being received?
 // The whole-band scanner. scan_feed returns a line for each signal that changed: id, mode, Hz, on the air now?, new text.
 void scan_start() { scanner = std::make_unique<Scanner>(); }

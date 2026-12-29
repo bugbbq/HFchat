@@ -7,7 +7,7 @@ import { ask, createStore, settings } from './store.js';
 const RATE = 48000, FFT = 16384, HZ = RATE / FFT;
 export const SPAN = 3000;
 export const PRACTICE = { 'practice:band': ['PSK31', 'A busy band', 'band.wav', 900], 'practice:psk31': ['PSK31', 'PSK31', 'psk31.wav', 1500], 'practice:jtty': ['JTTY', 'JTTY', 'jtty.wav', 1500], 'practice:olivia': ['Olivia 8/250', 'Olivia 8/250', 'olivia-8-250.wav', 1500], 'practice:contestia': ['Contestia 8/250', 'Contestia 8/250', 'contestia-8-250.wav', 1500] };
-export const rx = createStore({ inputs: [], source: '', level: 0, note: 'Starting', warn: false, listening: false, signals: [], checking: false, rig: { status: 'offline', message: 'Connecting to the radio', freq: null, band: null, mode: null }, tuning: false });
+export const rx = createStore({ inputs: [], source: '', level: 0, steady: 0, hidden: false, note: 'Starting', warn: false, listening: false, signals: [], checking: false, rig: { status: 'offline', message: 'Connecting to the radio', freq: null, band: null, mode: null }, tuning: false });
 const note = (text, warn = false) => { const s = rx.get(); if (s.note !== text || s.warn !== warn) rx.set({ note: text, warn }); };
 
 // ---- Decoders: one follows the tuned signal, the other watches the whole band.
@@ -17,10 +17,10 @@ const ready = [decoder, scanner].map(w => new Promise(done => w.addEventListener
 for (const w of [decoder, scanner]) w.onerror = () => note("The decoder couldn't start. Please close HFchat and open it again.", true);
 decoder.addEventListener('message', ({ data }) => {
   if (data.problem) note(data.problem, true);
-  if ('text' in data && data.id === session) messages.received(data.text, data.active);
+  if ('text' in data && data.id === session) messages.received(data.text, data.active, data.marks);
   if ('level' in data && listening) {
     const now = performance.now();
-    rx.set({ level: Math.max(0, Math.min(1, 1 + Math.log10(data.level + 1e-6) / 3.5)) });
+    rx.set({ steady: data.steady, hidden: hides(data.steady), level: Math.max(0, Math.min(1, 1 + Math.log10(data.level + 1e-6) / 3.5)) });
     if (data.peak > 1e-5) zeroSince = now;
     if (data.peak > 0.98) loudUntil = now + 3000;
     if (now - zeroSince > 3000) note('No sound is coming from the radio', true);
@@ -52,6 +52,12 @@ function tune() {
   const { mode, hz } = settings.get();
   decoder.postMessage({ open: { id: ++session, mode: engineName(mode), hz, back: messages.retune({ mode, hz }) } });
 }
+// The decoder's scale runs to 1, but above .8 even clean signals in some modes are hidden. 50 is the usual setting.
+export const onScale = steady => Math.min(100, steady / .8 * 100);
+// As in the engine: text starts when the signal passes the squelch, and goes on through a fade until it is well below it.
+const hides = steady => { const s = settings.get(), now = onScale(steady); return s.mode !== 'JTTY' && now <= (rx.get().hidden ? s.squelch : s.squelch * .75); };
+/** How good a signal must be before its text shows, 0 to 100. Whether someone is sending is noticed all the same. */
+export function setSquelch(squelch) { settings.set({ squelch }); decoder.postMessage({ squelch: squelch / 100 * .8 }); }
 const clamp = hz => Math.round(Math.max(100, Math.min(2900, hz)));
 export function select(mode, hz) { settings.set({ mode, hz: clamp(hz) }); tune(); }
 /** Tunes to a labelled signal: opens the chat if there is one with that station, or listens in. */
@@ -92,7 +98,7 @@ async function graph() {
 function halt() {
   if (node) { node.onended = null; node.disconnect(); node.stop?.(); }
   stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
-  node = stream = null; listening = ''; rx.set({ level: 0, listening: false });
+  node = stream = null; listening = ''; rx.set({ level: 0, steady: 0, listening: false });
 }
 export async function listen(id = rx.get().source) {
   const turn = ++starting; rx.set({ source: id });
@@ -191,6 +197,6 @@ export async function goTo(mode, band) {
 export async function start() {
   const { host, port } = settings.get(); radio.connect(host, port); messages.refresh();
   await Promise.all([...ready, findInputs()]);
-  tune(); listen();
+  setSquelch(settings.get().squelch); tune(); listen();
   navigator.mediaDevices.ondevicechange = async () => { const on = stream?.active; await findInputs(); const { source } = rx.get(); if (!on && source && !PRACTICE[source]) listen(source); };
 }

@@ -79,7 +79,10 @@ Every transmission has a stop control and a time limit. Test receive first, then
   - The data folder moved from `ragchew` to `hfchat` (`app/main.js`). The page's inner address is still app://ragchew, or settings would be lost.
 
 - 0.8.1: the PSK reader follows several readings at once (`follow` in `engine/modem.h`; numbers in `engine/RESULTS.md`), after the operator sent a
-  screenshot of a fading 20m contact full of errors. Offered, not built: fading out doubtful letters, a squelch control, suggesting Olivia.
+  screenshot of a fading 20m contact full of errors.
+- 0.9.0: doubtful letters, squelch, Olivia offer. The engine gives a mark for each character (`doubts` in `engine/modem.h`), which stays in step with the
+  text through `ui/src/copy.js` and is saved in `messages.doubt`. The squelch hides text only; `active()` must not depend on it, because it is what
+  keeps the operator from talking over someone. JTTY has a checksum, so it has neither marks nor squelch.
 
 ## Next
 1. First JTTY contact on the air.

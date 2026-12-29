@@ -159,3 +159,18 @@ on the same simulated signals. The settings were chosen on these and one other s
 
 An hour of plain noise still prints nothing. Accented letters are read as UTF-8 and as Latin-1. Letters appear about half a second later
 than before. When a signal stops with a short closing tone, a stray letter after it is somewhat more common (19 to 45%, was 9 to 32%).
+
+## Doubtful letters, 2026-12-29 (0.9.0)
+
+A PSK letter is marked when the best reading without it was nearly as good. An Olivia or Contestia letter is marked when its block was weak.
+Letters that are missing altogether can't be marked. 60 to 120 simulated messages each, 30 to 40 for Olivia and Contestia:
+
+| Mode | Path | dB in 2500 Hz | Letters wrong | Marked | Wrong ones that are marked | Marked ones that are wrong |
+|---|---|---|---|---|---|---|
+| PSK31 | fade | 6 | 1.3% | 4.4% | 97% | 29% |
+| PSK31 | fade | 0 | 2.5% | 6.1% | 95% | 40% |
+| PSK31 | fade | -4 | 4.9% | 9.0% | 94% | 51% |
+| PSK31 | noise | -11 | 0.2% | 0.9% | 75% | 19% |
+| PSK63 | fade | 0 | 2.9% | 5.0% | 89% | 52% |
+| Contestia 8/250 | fade | -8 | 3.9% | 12.8% | 96% | 29% |
+| Olivia 8/250 | fade | -10 | 2.2% | 5.0% | 74% | 31% |

@@ -50,3 +50,10 @@ test('a history file from before 0.8 keeps its chats and contacts', t => {
   let s = new Store(file); assert.deepEqual(s.chats().map(c => c.call), ['KD0WGB']); s.uploaded(1, 'cloudlog', 'sent'); s.uploaded(1, 'mode', 'x'); const c = s.contacts()[0]; assert.deepEqual([c.wrl, c.cloudlog, c.log4om, c.mode], ['sent', 'sent', null, 'PSK31']);
   s.drop('KD0WGB'); s.close(); s = new Store(file); assert.deepEqual(s.chats(), [], 'not brought back at the next start'); s.close();
 });
+
+test('doubtful letters are saved with a message, also in a file from before they were', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hfchat-')), file = path.join(dir, 'history.db'); t.after(() => rmSync(dir, { recursive: true }));
+  const old = new DatabaseSync(file); old.exec("CREATE TABLE messages (id TEXT PRIMARY KEY, t INTEGER NOT NULL, call TEXT, me INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL, guess TEXT, unread INTEGER NOT NULL DEFAULT 0, freq INTEGER, band TEXT, mode TEXT, hz REAL) STRICT; INSERT INTO messages (id, t, call, text) VALUES ('a', 1, 'W4XAB', 'before')"); old.close();
+  const s = new Store(file); s.save({ id: 'b', t: 2, call: 'W4XAB', text: 'hel', doubt: '..?' }); s.save({ id: 'b', t: 2, call: 'W4XAB', text: 'hello', doubt: '..?..' });
+  assert.deepEqual(s.thread('W4XAB').map(m => [m.text, m.doubt]), [['before', null], ['hello', '..?..']]); s.close();
+});

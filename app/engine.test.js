@@ -33,5 +33,19 @@ test('the scanner finds and names every station on a busy band', () => {
   [900, 1250, 1700, 2150, 2550].forEach((hz, i) => assert.ok(Math.abs(got[i].hz - hz) < 15, `${got[i].mode} at ${got[i].hz}`));
   ['Q1AAA', 'Q3CCC', 'Q5EEE', 'Q6FFF', 'Q7GGG'].forEach((call, i) => assert.ok(got[i].text.includes(call), got[i].text));
 });
+test('letters lost in noise are marked, clear ones are not, and the squelch hides text but not that someone is sending', () => {
+  const wav = readFileSync(new URL('../ui/public/practice/psk31.wav', import.meta.url)); let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, hear = (noise, squelch) => {
+    engine.ccall('rx_open', 'number', ['string', 'number'], ['PSK31', 1500]); engine._rx_squelch(squelch); let text = '', marks = '', sending = 0;
+    for (let at = 44; at + 2048 <= wav.length; at += 2048) {
+      for (let i = 0; i < 1024; i++) engine.HEAPF64[(engine._rx_buffer() >> 3) + i] = wav.readInt16LE(at + i * 2) / 32768 + noise * Math.sqrt(-2 * Math.log(rand())) * Math.cos(6.2831853 * rand());
+      const got = engine.UTF8ToString(engine._rx_feed(1024)); text += got; marks += got && engine.UTF8ToString(engine._rx_doubts()); sending += engine._rx_active();
+    }
+    assert.equal(marks.length, text.length); return { text, sending, doubtful: marks.split('?').length - 1 };
+  };
+  const clear = hear(0, .4), poor = hear(2.2, .2), shut = hear(1.2, .8), same = hear(1.2, .4);
+  assert.ok(clear.doubtful <= 1, `${clear.doubtful} marked in clean text`); assert.ok(poor.doubtful > 5, `${poor.doubtful} marked in: ${poor.text}`);
+  assert.ok(shut.text.length < same.text.length / 2, `${shut.text.length} of ${same.text.length} letters`); assert.ok(shut.sending > same.sending * .8 && shut.sending > 50);
+});
 test('unknown modes are refused', () => assert.equal(engine.ccall('rx_open', 'number', ['string', 'number'], ['Nonsense', 1500]), 0));
 test('receive only', () => assert.doesNotMatch(wasm.toString('latin1'), /MFSK_(Transmitter|Modulator|Encoder)|modulate/));

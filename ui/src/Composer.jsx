@@ -1,13 +1,14 @@
-import { Alert, Anchor, Button, Group, Text, TextInput, Textarea } from '@mantine/core';
-import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconPlayerStopFilled, IconSend } from '@tabler/icons-react';
+import { Alert, Anchor, Button, CloseButton, Group, Text, TextInput, Textarea } from '@mantine/core';
+import { IconAlertTriangle, IconPlayerStopFilled, IconSend } from '@tabler/icons-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, dialogs } from './Dialog.jsx';
-import { Tools } from './Tools.jsx';
+import { Tools, ToolsButton } from './Tools.jsx';
+import { doubtful } from './copy.js';
 import { TAGS, expand } from './macros.js';
-import { HEARD, chat, open } from './messages.js';
+import { HEARD, carry, chat, open } from './messages.js';
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
-import { pick, rx } from './receiver.js';
+import { pick, rx, select } from './receiver.js';
 import { drafts } from './respond.js';
 import { details, sessions } from './sessions.js';
 import { ask, settings, useStore } from './store.js';
@@ -54,11 +55,26 @@ function Gaps({ want, close }) {
     {names.map((n, i) => <TextInput key={n} mt={i ? 'md' : 0} label={TAGS[n][0]} description={OURS[n] ? 'Saved in Setup, under Station.' : null} placeholder={n === 'RST' ? 'Such as 599' : undefined} maxLength={60} data-autofocus={!i || undefined} value={v[n] ?? ''} onChange={e => set({ ...v, [n]: e.currentTarget.value })} />)}
     <Group justify="flex-end" mt="lg"><Button variant="default" onClick={close}>Cancel</Button><Button type="submit" disabled={!ready}>{want?.now ? 'Send' : 'Put in message box'}</Button></Group></form></Dialog>;
 }
+const STURDY = 'Olivia 8/250', POOR = .1, FAIR = .04, waved = new Map(), changed = new Map(), REQUEST = `Copy is poor here. Can we try ${STURDY} on this frequency?`;
+/**
+ * Offers a sturdier mode when much of what this station sends is doubtful. The button only writes the question; the operator
+ * sends it, and changes mode when the other one has agreed.
+ */
+function Sturdier({ to, busy }) {
+  const mode = useStore(settings, s => s.mode), share = useStore(chat, c => { const from = Date.now() - 900000, all = c.view === to ? c.thread.filter(m => m.t > from && m.mode === mode && m.id !== c.live?.id) : []; return doubtful(c.live?.call === to && c.live.mode === mode ? [...all, c.live] : all); });
+  const [on, show] = useState(false), [, redraw] = useState(0);
+  useEffect(() => { if (share === null) show(false); else if (share >= POOR) show(true); else if (share < FAIR) show(false); }, [share]);
+  if (!on || !/^(PSK|Contestia)/.test(mode) || Date.now() - (waved.get(to) ?? 0) < 3600000) return null;
+  const ask = () => drafts.set({ [to]: [(drafts.get()[to] ?? '').trimEnd(), REQUEST].filter(Boolean).join(' ') });
+  const change = () => { const hz = Math.max(250, Math.min(2750, settings.get().hz)); carry(to, { mode: STURDY, hz }); changed.set(to, Date.now()); if (drafts.get()[to] === REQUEST) drafts.set({ [to]: '' }); select(STURDY, hz); };
+  return <Alert variant="light" color="blue" mb="xs" py="xs" role="status"><Group gap="xs" justify="space-between"><div style={{ flex: '1 1 200px' }}><Text size="sm" fw={500}>Copy from {to} is getting poor</Text><Text size="sm" className="why">{STURDY} corrects errors, but it's {mode === 'PSK31' ? 'less than half as fast' : mode === 'PSK63' ? 'much slower' : 'slower'}. You both have to change.</Text></div>
+    <Group gap="xs" wrap="nowrap" style={{ flex: 'none' }}><Button size="xs" variant="default" disabled={busy} onClick={ask}>Write a request</Button><Button size="xs" disabled={busy} onClick={change}>Change to Olivia</Button><CloseButton aria-label="Dismiss" onClick={() => { waved.set(to, Date.now()); redraw(n => n + 1); }} /></Group></Group></Alert>;
+}
 export function Composer({ to, openSettings }) {
   const s = useStore(settings, x => x), r = useStore(rx, x => x), t = useStore(tx, x => x), key = to ?? HEARD, draft = useStore(drafts, x => x[key] ?? ''), hearing = useStore(chat, x => x.active), [time, setTime] = useState(0), [gaps, askGaps] = useState(null);
   const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), ready = expand(value, facts(to)), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode }).text : '', long = time > s.limit;
   useEffect(() => { if (busy) return; let on = true; const w = setTimeout(async () => { const x = await measure(s.mode, full); if (on) setTime(x); }, 250); return () => { on = false; clearTimeout(w); }; }, [full, s.mode, busy]);
-  const elsewhere = !busy && to && r.signals.filter(x => x.call === to).sort((a, b) => b.last - a.last)[0], moved = elsewhere && (elsewhere.mode !== s.mode || Math.abs(elsewhere.hz - s.hz) > 25) ? elsewhere : null;
+  const elsewhere = !busy && to && r.signals.filter(x => x.call === to && x.last > (changed.get(to) ?? 0)).sort((a, b) => b.last - a.last)[0], moved = elsewhere && (elsewhere.mode !== s.mode || Math.abs(elsewhere.hz - s.hz) > 25) ? elsewhere : null;
   const go = async (words, keep = '', canned = false) => {
     if (tx.get().phase !== 'idle' || !words.trim() || (words === value && long)) return;
     drafts.set({ [key]: keep }); const left = await send(words, to, key, canned); if (left) drafts.set({ [key]: [left, drafts.get()[key]].filter(Boolean).join(' ') });
@@ -87,6 +103,7 @@ export function Composer({ to, openSettings }) {
   return (<>
     <form onSubmit={e => { e.preventDefault(); fill(value, true, x => go(x === value ? value : x)); }}>
       {t.problem && <Alert color="red" icon={<IconAlertTriangle size={18} />} mb="xs" py="xs" withCloseButton closeButtonLabel="Dismiss" onClose={() => tx.set({ problem: '' })}>{t.problem}</Alert>}
+      {to && <Sturdier to={to} busy={busy} />}
       {no ? <Group justify="space-between" mih={36}><Text size="sm">{no.why}.</Text>{no.setup && <Button size="xs" variant="default" onClick={() => openSettings(no.setup)}>Set up</Button>}</Group> : <>
         {moved && <Text size="sm" mb="xs">{to} is on {moved.mode} at {moved.hz} Hz, not where you're tuned. <Anchor component="button" type="button" size="sm" onClick={() => pick(moved)}>Go there</Anchor></Text>}
         <Group gap="xs" align="flex-end" wrap="nowrap">
@@ -94,7 +111,7 @@ export function Composer({ to, openSettings }) {
           {!to && !busy && <Button variant="default" onClick={() => go(cq(s.call, s.mode), draft, true)}>Call CQ</Button>}
           {busy ? <StopButton w={104} px="xs" /> : <Button type="submit" w={104} px="xs" leftSection={<IconSend size={16} stroke={1.5} />} disabled={long || !full}>Send</Button>}</Group></>}
       <Group justify="space-between" mt={6} gap="xs" wrap="nowrap">
-        <Button size="compact-xs" variant="subtle" color="gray" className="toggle" style={{ flex: 'none' }} aria-expanded={s.tools} aria-controls="tools" rightSection={s.tools ? <IconChevronUp size={16} stroke={1.5} /> : <IconChevronDown size={16} stroke={1.5} />} onClick={() => settings.set({ tools: !s.tools })}>Macros and sound</Button>
+        <ToolsButton>Macros and controls</ToolsButton>
         {!no && <><Text size="xs" c="dimmed" role={busy ? 'status' : undefined} flex={1} truncate>{hint}</Text>
           {busy ? t.phase === 'on' && <Text size="xs" c="dimmed" className="num">{clock(t.left)} left</Text> : full && time > 0 && <Text size="xs" c={long ? 'red' : 'dimmed'} className="num">{long ? `${clock(time)}, over your ${clock(s.limit)} limit` : `Takes ${clock(time)}`}</Text>}</>}</Group>
       {s.tools && <Tools use={macro} no={!!no} />}

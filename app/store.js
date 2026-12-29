@@ -15,14 +15,15 @@ export class Store {
         rst_sent TEXT, rst_rcvd TEXT, name TEXT, qth TEXT, grid TEXT, notes TEXT, my_call TEXT NOT NULL, my_grid TEXT, qrz TEXT, wrl TEXT) STRICT;
       CREATE TABLE IF NOT EXISTS chats (call TEXT PRIMARY KEY, t INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS by_call ON messages (call, t); CREATE INDEX IF NOT EXISTS by_time ON messages (t);`);
+    if (!this.db.prepare('PRAGMA table_info(messages)').all().some(c => c.name === 'doubt')) this.db.exec('ALTER TABLE messages ADD COLUMN doubt TEXT');
     // Up to 0.7 every station heard had a chat. Those stay; from now on only the operator adds one.
     if (this.db.prepare('PRAGMA user_version').get().user_version < 1) this.db.exec('INSERT OR IGNORE INTO chats SELECT call, max(t) FROM messages WHERE call IS NOT NULL GROUP BY call; PRAGMA user_version = 1');
     const has = new Set(this.db.prepare('PRAGMA table_info(contacts)').all().map(c => c.name));
     for (const s of SENT) if (!has.has(s)) this.db.exec(`ALTER TABLE contacts ADD COLUMN ${s} TEXT`);
     const q = sql => this.db.prepare(sql);
     this.q = {
-      save: q(`INSERT INTO messages (id, t, call, me, text, guess, unread, freq, band, mode, hz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (id) DO UPDATE SET call = excluded.call, me = excluded.me, text = excluded.text, guess = excluded.guess, unread = excluded.unread`),
+      save: q(`INSERT INTO messages (id, t, call, me, text, guess, unread, freq, band, mode, hz, doubt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET call = excluded.call, me = excluded.me, text = excluded.text, guess = excluded.guess, unread = excluded.unread, doubt = excluded.doubt`),
       // SQLite takes the other columns from the row that holds max(t).
       chats: q(`SELECT c.call, max(m.t) AS t, m.text, m.me, count(m.id) AS count, coalesce(sum(m.unread), 0) AS unread FROM chats c LEFT JOIN messages m ON m.call = c.call
         GROUP BY c.call ORDER BY max(coalesce(max(m.t), 0), c.t) DESC`),
@@ -45,7 +46,7 @@ export class Store {
   }
   save(m) {
     this.q.save.run(text(m.id, 64), Math.round(m.t), text(m.call, 16), m.me ? 1 : 0, text(m.text, 100000), text(m.guess, 16), m.unread ? 1 : 0,
-      number(m.freq) === null ? null : Math.round(m.freq), text(m.band, 16), text(m.mode, 32), number(m.hz));
+      number(m.freq) === null ? null : Math.round(m.freq), text(m.band, 16), text(m.mode, 32), number(m.hz), text(m.doubt, 100000));
   }
   /** Puts a station on the chat list, or takes it off without touching its messages. */
   keep(call, t = Date.now()) { if (!text(call, 16)?.trim()) throw new Error('A callsign is missing'); this.q.keep.run(text(call, 16), t); }

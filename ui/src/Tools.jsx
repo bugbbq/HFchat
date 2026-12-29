@@ -1,8 +1,10 @@
-import { ActionIcon, Button, Code, Group, Menu, Slider, Switch, Text, TextInput, Textarea } from '@mantine/core';
-import { IconPlus, IconVariable, IconWaveSine } from '@tabler/icons-react';
+import { ActionIcon, Button, Code, Group, Menu, Progress, Slider, Switch, Text, TextInput, Textarea } from '@mantine/core';
+import { IconChevronDown, IconChevronUp, IconPlus, IconVariable, IconWaveSine } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { STARTERS, TAGS, expand } from './macros.js';
+import { chat } from './messages.js';
+import { onScale, rx, setSquelch } from './receiver.js';
 import { createStore, settings, useStore } from './store.js';
 import { setDrive, tune, tx } from './transmit.js';
 
@@ -30,7 +32,23 @@ export function MacroEditor() {
       <Switch mt="md" label="Send as soon as it's clicked" description="Turn this off to put the text in the message box first, so you can change it." checked={f.now} onChange={e => set({ ...f, now: e.currentTarget.checked })} />
       <Group justify="space-between" mt="lg">{old ? <Button variant="subtle" color="red" onClick={() => { settings.set({ macros: macros().filter(m => m.id !== id) }); close(); }}>Delete macro</Button> : <span />}<Group><Button variant="default" onClick={close}>Cancel</Button><Button type="submit">Save</Button></Group></Group></form></Dialog>);
 }
-/** What opens under the message box: macros, the sound level, and a tone to set it by. */
+/** Opens and closes the panel under the message box. */
+export function ToolsButton({ children }) {
+  const on = useStore(settings, s => s.tools), Icon = on ? IconChevronUp : IconChevronDown;
+  return <Button size="compact-xs" variant="subtle" color="gray" style={{ flex: 'none' }} aria-expanded={on} aria-controls="tools" rightSection={<Icon size={16} stroke={1.5} />} onClick={() => settings.set({ tools: !on })}>{children}</Button>;
+}
+/** How good a signal must be before its text shows, with the present signal on the same scale above it. */
+function Squelch() {
+  const value = useStore(settings, s => s.squelch), jtty = useStore(settings, s => s.mode === 'JTTY'), now = useStore(rx, s => Math.round(onScale(s.steady))), active = useStore(chat, s => s.active), hidden = useStore(rx, s => s.hidden);
+  if (jtty) return <section aria-label="Squelch"><Text size="sm" fw={600} component="h3" mb={6}>Squelch</Text><Text size="xs" c="dimmed">JTTY checks each piece of text itself, so it needs no squelch.</Text></section>;
+  return <section aria-label="Squelch"><Group justify="space-between" mb={6}><Text size="sm" fw={600} component="h3">Squelch</Text><Text size="xs" c="dimmed" className="num">{value}%</Text></Group>
+    <Progress value={now} color={hidden ? 'gray' : 'blue'} size="sm" mb={4} transitionDuration={200} aria-label="Quality of the signal now" />
+    <Slider value={value} onChange={setSquelch} min={0} max={100} step={5} marks={[{ value: 50 }]} label={v => (v === 50 ? 'Usual setting' : `${v}%`)} thumbLabel="Squelch" />
+    <Text size="xs" c="dimmed" mt={6}>{active && hidden ? "There's a signal, but it's below this level." : value < 25 ? 'This low, noise shows up as stray letters.' : 'Text shows while the bar above is past the handle.'}</Text></section>;
+}
+/** What opens while only listening: nothing in it sends. */
+export const ListenTools = () => <div className="tools" data-few id="tools"><Squelch /></div>;
+/** What opens under the message box: macros, the sound level with a tone to set it by, and the squelch. */
 export function Tools({ use, no }) {
   const list = useStore(settings, s => s.macros) ?? STARTERS, drive = useStore(settings, s => s.drive), busy = useStore(tx, s => s.phase !== 'idle'), tuning = useStore(tx, s => s.phase !== 'idle' && s.chat === 'tune');
   return (
@@ -42,5 +60,6 @@ export function Tools({ use, no }) {
         <Group gap="md" wrap="nowrap"><Slider flex={1} value={drive} onChange={setDrive} min={1} max={100} label={v => `${v}%`} thumbLabel="Sound level" />
           <Button size="xs" variant="default" leftSection={<IconWaveSine size={16} stroke={1.5} />} disabled={busy || no} title="Sends a steady tone, for up to a minute" onClick={tune}>{tuning ? 'Tuning' : 'Tune'}</Button></Group>
         <Text size="xs" c="dimmed" mt={6}>{tuning ? 'Raise the level until the ALC meter just moves, then back off a little.' : 'Tune sends a steady tone while you set the level.'}</Text></section>
+      <Squelch />
     </div>);
 }

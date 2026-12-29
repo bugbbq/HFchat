@@ -1,5 +1,6 @@
 // Turns the stream of decoded text into saved messages, and holds what the chat screens show.
-import { piece, readable, repeats, turns, whose } from './calls.js';
+import { piece, repeats, spans, whose } from './calls.js';
+import { clean, cut } from './copy.js';
 import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
 
@@ -23,8 +24,8 @@ const sort = (m, final) => { const w = whose(m.text, { mine: settings.get().call
 function store(m) {
   if (m.practice) return Promise.resolve();
   m.unread = !!m.call && !m.me && !(chat.get().view === m.call && document.hasFocus());
-  const { id, t, call, me, text, guess, unread, freq, band, mode, hz } = m;
-  return ask('save', { id, t, call, me, text, guess, unread, freq, band, mode, hz }).catch(e => chat.set({ problem: `This message couldn't be saved (${e.message}).` }));
+  const { id, t, call, me, text, guess, unread, freq, band, mode, hz } = m, doubt = m.doubt?.includes('?') ? m.doubt : null;
+  return ask('save', { id, t, call, me, text, doubt, guess, unread, freq, band, mode, hz }).catch(e => chat.set({ problem: `This message couldn't be saved (${e.message}).` }));
 }
 export async function refresh() {
   const turn = ++loading, { view, words } = chat.get();
@@ -50,7 +51,7 @@ export async function finish() {
   ends = ends.filter(e => !near(e, m) && fresh(e));
   const before = lastCall && near(lastCall, m) && lastCall.freq === m.freq && fresh(lastCall) ? lastCall.call : null;
   ends.push({ mode: m.mode, hz: m.hz, at: lastText });
-  const parts = turns(m.text).map((text, i) => ({ ...m, id: i ? crypto.randomUUID() : m.id, t: m.t + i, text })), practice = [];
+  const parts = spans(m.text).map(([at, end], i) => ({ ...m, id: i ? crypto.randomUUID() : m.id, t: m.t + i, ...cut(m, at, end) })), practice = [];
   for (const p of parts) {
     sort(p, true);
     if (!p.call && !p.me && p.text.replace(/\s/g, '').length < 3) { if (!p.practice) await ask('remove', p.id); continue; }   // a click, not a message
@@ -76,18 +77,18 @@ async function mend(short, call) {
   if (chat.get().view === short) chat.set({ view: call, thread: [] });
 }
 
-/** Text from the decoder for the tuned signal, and whether that signal is on the air. */
-export function received(text, nowActive) {
+/** Text from the decoder for the tuned signal, whether that signal is on the air, and which letters are doubtful. */
+export function received(text, nowActive, marks) {
   const now = performance.now(), { mode, hz } = settings.get();
   if (active && !nowActive) idleSince = now;
   const flipped = active !== nowActive; active = nowActive;
   if (live && now - lastText > MODES[mode].quiet * 1000) finish();
-  text = readable(text.replace(/\r\n?/g, '\n'));
-  if (!live) text = text.trimStart();
+  let doubt; [text, doubt] = clean(text, marks);
+  if (!live) { const skip = text.length - text.trimStart().length; text = text.slice(skip); doubt = doubt.slice(skip); }
   if (!text) { if (flipped) show(); return; }
   lastText = now;
-  live ??= { id: crypto.randomUUID(), t: Date.now(), text: '', call: null, me: false, guess: null, mode, hz, ...where() };
-  live.text += text; sort(live, false); show();
+  live ??= { id: crypto.randomUUID(), t: Date.now(), text: '', doubt: '', call: null, me: false, guess: null, mode, hz, ...where() };
+  live.text += text; live.doubt += doubt; sort(live, false); show();
   saveTimer ||= setTimeout(async () => { saveTimer = 0; if (live) { await store(live); refresh(); } }, 1500);
 }
 /** Saves something the operator sent. */
@@ -100,7 +101,7 @@ export async function sent(m) {
 setInterval(() => {
   if (!live) return;
   const now = performance.now(), m = MODES[live.mode];
-  if ((!active && now - idleSince > (m.slow ? 500 : 2000)) || now - lastText > m.quiet * 1000) finish();
+  if ((!active && now - Math.max(idleSince, lastText) > (m.slow ? 500 : 2000)) || now - lastText > m.quiet * 1000) finish();
 }, 250);
 
 /** The operator picked another signal. Returns how many seconds of past sound to replay, so nothing is saved twice. */
@@ -114,6 +115,8 @@ export function retune(to) {
   return e ? Math.min(30, (performance.now() - e.at) / 1000) : 30;
 }
 export const forget = () => { ends = []; };
+/** The operator and the station they are talking with go on in another mode, on the same frequency. */
+export function carry(call, to) { for (const l of [lastCall, working]) if (l?.call === call) Object.assign(l, to, { at: performance.now() }); }
 
 export async function move(id, call) { await ask('move', id, call); open(call); }
 /** Puts everything in one chat into another. */

@@ -15,7 +15,7 @@ modes it has only been tested here, so start those with a dummy load.
 
 ## Use it on Windows
 
-1. Download `HFchat-0.8.1-windows.zip`, right-click it and choose **Extract All**.
+1. Download `HFchat-0.9.0-windows.zip`, right-click it and choose **Extract All**.
 2. Open the `HFchat-win32-x64` folder and run `HFchat.exe`.
 3. Click **Set your callsign** and enter it.
 4. In **Setup > Radio and sound**, choose your radio's sound input, or a practice recording to try it without a radio.
@@ -35,8 +35,14 @@ While sending, **Send** becomes a red **Stop** button. It or the Escape key ends
 radio, or if it crashes. As a last safeguard, set the radio's own transmit time-out timer too. `rigctld` must be able to key the radio;
 if HFchat says it refused, add `-P RIG` to the command that starts it.
 
-**Macros and sound**, under the message box, has your macros, the sound level and a **Tune** button that sends a steady tone for up to a
-minute. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
+**Macros and controls**, under the message box, has your macros, the sound level, a **Tune** button that sends a steady tone for up to a
+minute, and the squelch. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
+
+## When copy is poor
+
+Letters that may be wrong are faded, with a dotted line under them. The **squelch** sets how good a signal must be before its text shows:
+raise it to cut stray letters, lower it to dig for a weak station. It never hides that someone is sending. If much of what a station sends
+is doubtful, HFchat offers to write them a request to change to Olivia 8/250, which corrects errors but is slower. Nothing goes out until you send it.
 
 ## Logging and files
 

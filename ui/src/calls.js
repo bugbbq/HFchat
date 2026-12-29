@@ -52,13 +52,15 @@ const count = (text, call) => (text.toUpperCase().match(new RegExp(START + TOKEN
 export const repeats = (text, call) => count(text, call) > 1;
 
 /** Splits text where a second station starts signing, for when one answers before the decoder sees a gap. */
-export function turns(text) {
+export const turns = text => spans(text).map(([at, end]) => text.slice(at, end).trim());
+/** The same as [start, end] pairs. */
+export function spans(text) {
   const cuts = []; let who = null;
   for (const s of signed(text, true)) {
     if (who && !same(who, s.from)) cuts.push(s.at);
     who = s.from;
   }
-  return [0, ...cuts].map((at, i) => text.slice(at, cuts[i]).trim()).filter(Boolean);
+  return [0, ...cuts].map((at, i) => [at, cuts[i] ?? text.length]).filter(([at, end]) => text.slice(at, end).trim());
 }
 
 /**

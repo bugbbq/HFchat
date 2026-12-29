@@ -6,7 +6,9 @@ import { ChatMenu } from './ChatMenu.jsx';
 import { Composer } from './Composer.jsx';
 import { Dialog } from './Dialog.jsx';
 import { LogContact } from './LogContact.jsx';
+import { ListenTools, ToolsButton } from './Tools.jsx';
 import { addressed, baseCall, readable } from './calls.js';
+import { runs } from './copy.js';
 import { ALL, HEARD, chat, clearUnsorted, discard, move, spot } from './messages.js';
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
@@ -31,7 +33,7 @@ function Bubble({ m, live, heard, sort, side, other }) {
       {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}</Text>}
         {other && <Text size="sm" c="dimmed">Overheard, to {other}</Text>}
         {hail && <Badge size="sm" tt="none">Calling you</Badge>}{m.practice && <Text size="xs" c="dimmed">Practice, not saved</Text>}</div>}
-      <div className="line"><Tooltip label={when(m.t).time} position={m.me ? 'left' : 'right'} openDelay={300}><p>{readable(m.text)}</p></Tooltip>
+      <div className="line"><Tooltip label={m.doubt?.includes('?') ? `${when(m.t).time}. Faded, dotted letters may be wrong.` : when(m.t).time} position={m.me ? 'left' : 'right'} openDelay={300}><p>{m.doubt?.includes('?') ? runs(m.text, m.doubt).map((r, i) => (r.unsure ? <span key={i} className="unsure">{r.text}</span> : r.text)) : readable(m.text)}</p></Tooltip>
         {!heard && !live && !moving && <ActionIcon className="act" variant="subtle" color="gray" aria-label="Move to another chat" title="Move to another chat" onClick={() => setMoving(true)}><IconArrowForwardUp size={17} /></ActionIcon>}</div>
       {(moving || (sort && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
     </div>);
@@ -46,8 +48,8 @@ function Break({ s, call, log }) {
 /** The bar in place of the message box while listening to others: what can be done, and that nothing goes out. */
 function ListenBar({ calls, write }) {
   const at = useStore(settings, s => s), mine = at.call;
-  return <Group justify="space-between" gap="xs"><Group gap="xs" wrap="nowrap"><IconEar size={20} stroke={1.5} aria-hidden /><div><Text size="sm" fw={500}>You're only listening</Text><Text size="xs" c="dimmed">Respond to start a chat with one of them.</Text></div></Group>
-    <Group gap="xs"><Button size="xs" variant="subtle" onClick={write}>Write to everyone here</Button>{calls.map(call => <Button key={call} size="xs" disabled={!mine} onClick={() => respond({ call, mode: at.mode, hz: at.hz })}>Respond to {call}</Button>)}</Group></Group>;
+  return <><Group justify="space-between" gap="xs"><Group gap="xs" wrap="nowrap"><IconEar size={20} stroke={1.5} aria-hidden /><div><Text size="sm" fw={500}>You're only listening</Text><Text size="xs" c="dimmed">Respond to start a chat with one of them.</Text></div></Group>
+    <Group gap="xs"><Button size="xs" variant="subtle" onClick={write}>Write to everyone here</Button>{calls.map(call => <Button key={call} size="xs" disabled={!mine} onClick={() => respond({ call, mode: at.mode, hz: at.hz })}>Respond to {call}</Button>)}</Group></Group><Group mt={6}><ToolsButton>Squelch</ToolsButton></Group>{at.tools && <ListenTools />}</>;
 }
 export function Thread({ openSettings }) {
   const { view, thread, heard, practice, live, problem, chats, active } = useStore(chat, s => s), listening = useStore(rx, s => s.listening), playing = useStore(rx, s => s.source.startsWith('practice:')), freq = useStore(rx, s => s.rig.freq), busy = useStore(tx, s => s.phase !== 'idle' && s.chat === HEARD);
