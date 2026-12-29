@@ -60,8 +60,11 @@ export class Ptt {
     if (!(seconds > 0)) throw new Error('No time was given');
     this.#busy = true; this.#stop = '';
     try {
-      let line; try { line = await this.#open(); if (await line.keyed(this.#vfo)) throw Object.assign(new Error('The radio is already transmitting, perhaps from another app'), { plain: true }); }
-      catch (e) { throw e.plain ? e : new Error("The radio didn't answer, so nothing was sent"); }
+      let line; try {
+        // rigctld can drop a connection made just as another one ends. Nothing has been asked of the radio yet, so one more try is safe.
+        const look = async () => { line = await this.#open(); return line.keyed(this.#vfo); };
+        if (await look().catch(async e => { if (e.message === 'timeout') throw e; await sleep(300); if (this.#stop) throw e; return look(); })) throw Object.assign(new Error('The radio is already transmitting, perhaps from another app'), { plain: true });
+      } catch (e) { throw e.plain ? e : new Error("The radio didn't answer, so nothing was sent"); }
       if (this.#stop) throw new Error(this.#stop);
       // From here on the radio may be transmitting, whatever the reply says.
       this.#held = true; this.beat();
