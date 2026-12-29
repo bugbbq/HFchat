@@ -8,26 +8,77 @@
 
 [Download for Windows, Mac or Linux](https://github.com/bugbbq/HFchat/releases/latest) · [Get started](#get-it) · [What's new](CHANGELOG.md)
 
-<img src="docs/band.webp" width="860" alt="HFchat with five stations named on the waterfall, a list of who is calling, and the text of the one being listened to">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/dark.webp"><img src="docs/band.webp" width="860" alt="HFchat with five stations named on the waterfall, a list of who is calling, and the text of the one being listened to"></picture>
 
 </div>
 
 HFchat is for relaxed typed conversations on the air. It finds the stations on the band, names them, and turns what they send into chats. It works your radio too, so
 there's no second program to set up.
 
-- **See who's on.** Stations are named on the waterfall by callsign and mode. Click one to read it, and the mode sets itself.
+[Signals](#it-knows-what-its-hearing) · [Chats](#conversations-not-transcripts) · [History](#one-callsign-one-history) · [Changing modes](#when-conditions-change) · [Logging](#log-it-once) · [Light and dark](#light-or-dark)
+
+## It knows what it's hearing
+
+<img src="docs/signals.webp" width="860" alt="The waterfall with five signals, each labeled with a callsign and its mode: PSK31, THOR 22, RTTY 45, MFSK 16 and Olivia 8/500">
+
+HFchat watches the whole passband at once. It works out the mode of each signal, reads it, and puts the callsign right on the waterfall.
+
+- **No guessing modes.** Click a label and HFchat tunes to it, in the right mode.
+- **See who wants to talk.** **On the band** sorts stations into those calling you, those calling CQ, and those already in conversation.
+- **It reads RSID,** the short burst many programs send to announce their mode, so those signals are named right away.
+
+## Conversations, not transcripts
+
+<img src="docs/chat.webp" width="860" alt="A chat between AI4ZD and KR4FTN, with messages as bubbles on the left and right">
+
+Contacts look like the messaging apps you already use: their words on the left, yours on the right. Type and press Enter, and HFchat adds the
+callsigns. You can keep typing while it sends. Letters that may have been misread are faded, so you know what to trust.
+
+## One callsign, one history
+
+<img src="docs/history.webp" width="860" alt="One chat with N4PMH holding three contacts: Olivia on 40 meters, PSK31 on 20 meters and THOR on 30 meters">
+
+Every station has a single chat, whatever band or mode you meet on. Here are three contacts with N4PMH, on 40, 20 and 30 meters, in three
+modes. Scroll up to see what you talked about last time, or search all your chats at once. Give friends an emoji, or a star to keep them on top.
+
+## When conditions change
+
+| Copy gets poor in PSK31 | The same chat, now in Olivia |
+|---|---|
+| <img src="docs/before.webp" alt="A PSK31 chat with misread letters, and a notice that copy is getting poor with the buttons Write a request and Change to Olivia"> | <img src="docs/after.webp" alt="The same chat after changing to Olivia 8/250, with clear text again"> |
+
+When a PSK station gets hard to read, HFchat suggests Olivia, a slower mode that corrects errors. It writes the request to the other
+station for you, and nothing goes out until you send it. Once you've both changed, the chat carries on where it was.
+
+You can also change by hand at any time. There are twelve families of modes: PSK, QPSK, JTTY, Olivia, Contestia, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and MT63.
+The menu says what each is good at, how fast it is and how wide.
+
+<img src="docs/modes.webp" width="860" alt="The mode menu, open at the versions of Olivia, with the speed and width of each">
+
+## Log it once
+
+| Save the contact | See where it went |
+|---|---|
+| <img src="docs/log.webp" alt="The Log contact window, filled in from the chat, with boxes to send it to QRZ, World Radio League, Cloudlog and Log4OM"> | <img src="docs/logbook.webp" alt="The contact log, with a column for each online log showing what was sent"> |
+
+HFchat fills in the callsign, times, band, frequency and mode, and any signal reports it finds in the chat. Check it, save it, and send it to **QRZ**,
+**World Radio League**, **Cloudlog** or **Wavelog**, **Log4OM**, or any program that takes ADIF over UDP. You can also export the whole log as an ADIF file.
+
+## Light or dark
+
+| Light | Dark |
+|---|---|
+| <img src="docs/band.webp" alt="The listening view in the light color scheme"> | <img src="docs/dark.webp" alt="The listening view in the dark color scheme"> |
+
+Pick one, or let HFchat follow your computer.
+
+## And also
+
 - **Help getting started.** A short walkthrough sets up your callsign, sound and radio, and shows you around. Skip it if you like.
-- **Pick up where you left off.** Every station has one chat, across all bands and modes.
-- **Twelve families of modes.** PSK, QPSK, JTTY, Olivia, Contestia, RTTY, THOR, MFSK, DominoEX, FSQ, IFKP and MT63.
 - **Radio control built in**, through [Hamlib](https://hamlib.github.io).
-- **Log as you go**, to QRZ, World Radio League, Cloudlog or Wavelog, Log4OM, or any program that takes ADIF.
 - **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for a new version, which you can turn off.
 
-| A chat | The mode menu | Dark |
-|---|---|---|
-| [<img src="docs/chat.webp" alt="A chat with one station, with messages as bubbles">](docs/chat.webp) | [<img src="docs/modes.webp" alt="The mode menu, open at the versions of Olivia">](docs/modes.webp) | [<img src="docs/dark.webp" alt="The listening view in the dark color scheme">](docs/dark.webp) |
-
-<sub>The signals and messages in the pictures are simulated. A few of the callsigns belong to friends of the project.</sub>
+<sub>The signals, messages and log entries in the pictures are simulated. A few of the callsigns belong to friends of the project.</sub>
 
 > **It's young.** Sending has been used on the air in PSK31 and a few others. Most modes have only been tested on a computer, so start with a dummy load.
 
@@ -48,9 +99,9 @@ Windows, Mac and Linux versions are under [Releases](https://github.com/bugbbq/H
 
 1. On Windows, download the `windows-x64.zip` file, right-click it and choose **Extract All**.
 2. Open the folder it makes and run `HFchat.exe`.
-3. Click **Set your callsign** and enter it.
-4. In **Setup > Radio and sound**, choose your radio's sound input, or a practice recording to try it without a radio.
-5. Choose **Listen in** next to a station, or click a signal on the waterfall. The mode sets itself.
+3. Follow the short walkthrough: your callsign, your radio's sound input (or a practice recording, to try it without a radio), and the radio connection.
+   To see it again, choose **Help > Getting started**.
+4. Choose **Listen in** next to a station, or click a signal on the waterfall. The mode sets itself.
 
 Coming from Ragchew, the app's earlier name: close it first. HFchat brings its chats, log, keys and settings along at the first start.
 
@@ -59,8 +110,8 @@ Coming from Ragchew, the app's earlier name: close it first. HFchat brings its c
 Click **Mode**, then a family, to see its versions. A good one to begin with is on top. Each one shows its speed and how wide it is.
 
 - HFchat finds these by itself and names them on the waterfall: PSK31, PSK63, PSK125, RTTY 45, JTTY, MFSK 8, 16, 32 and 64,
-  THOR 8, 11, 16 and 22, MT63 500L, 1000L and 1000S, all of Olivia except 64/2000, and all of Contestia except 64/500. For any other mode, choose it
-  yourself, then click the middle of the signal.
+  THOR 8, 11, 16 and 22, DominoEX 8, 11, 16 and 22, MT63 500L, 1000L and 1000S, all of Olivia except 64/2000, and all of Contestia except 64/500. It names nearly every other mode too when the station sends an RSID. If a signal
+  stays unnamed, choose its mode yourself, then click the middle of it.
 - Not everything on the waterfall is text. A steady line is a bare carrier. Tones that step in 15-second turns are FT8 or a relative of it, which HFchat doesn't read.
 - RTTY sends 170 Hz shift with the higher tone as mark, from a radio in USB or DATA-U.
 - FSQ messages are addressed the way FSQCALL and fldigi do it. HFchat reads and sends messages; it doesn't answer FSQCALL's automatic commands.
