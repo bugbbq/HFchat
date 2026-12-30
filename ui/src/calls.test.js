@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { forMe, asWritten, check, readable, activity, addressed, alike, baseCall, piece, turns, whose } from './calls.js';
+import { forMe, asWritten, check, readable, activity, addressed, alike, baseCall, piece, turns, whose, callingCq, latestOnly } from './calls.js';
 const who = (text, opts) => { const w = whose(text, { mine: 'N0CALL', ...opts }); return [w.call, w.me, w.guess]; };
 
 test('callsign shapes', () => {
@@ -96,4 +96,15 @@ test('only messages for the operator count as conversation', () => {
   for (const text of ['N0CALL de W4XAB hello', 'W4XAB N0CALL are you there', 'thanks n0call 73']) assert.equal(forMe(text, 'N0CALL', false), true, text);
   assert.equal(forMe('nice weather here de W4XAB', 'N0CALL', true), true); assert.equal(forMe('nice weather here de W4XAB', 'N0CALL', false), false);
   assert.equal(forMe('CQ CQ de W4XAB', null, false), false);
+});
+test('a CQ is told from a message that mentions one', () => {
+  for (const t of ['CQ CQ de KD0WGB KD0WGB\nCQ CQ de KD0WGB KD0WGB\nPSE K', 'CQ', 'CQ POTA CQ POTA de W4XAB', 'e tCQ CQ de W4XAB', 'x CQ de W4XAB', 'TU W4XAB CQ', 'cq W4XAB CQ']) assert.ok(callingCq(t, 'KN4XYZ'), t);
+  for (const t of ['KN4XYZ de KD0WGB, thanks for answering my CQ CQ', 'I heard your CQ. 73 de KD0WGB', 'Good evening', 'My CQs went unanswered', '']) assert.ok(!callingCq(t, 'KN4XYZ'), t);
+});
+test('a station that comes back is listed once', () => {
+  const s = (id, call, on, last) => ({ id, call, on, last }), ids = l => latestOnly(l).map(x => x.id);
+  assert.deepEqual(ids([s(1, 'KD0WGB', false, 10), s(2, 'KD0WGB', false, 60), s(3, 'KD0WGB', false, 90)]), [3]);
+  assert.deepEqual(ids([s(1, 'KD0WGB', false, 10), s(2, 'KD0WGB', true, 9), s(3, 'W4XAB', false, 1)]), [2, 3]);
+  assert.deepEqual(ids([s(1, null, false, 1), s(2, null, false, 2)]), [1, 2]); assert.deepEqual(ids([s(1, 'KD0WGB', false, 5), s(2, 'KD0WGB', false, 5)]), [2]);
+  assert.deepEqual(ids([s(1, 'KD0WGB', true, 5), s(2, 'KD0WGB', true, 5)]), [1, 2]);
 });

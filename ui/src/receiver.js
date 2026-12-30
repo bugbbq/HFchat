@@ -1,5 +1,5 @@
 // The sound input, the two decoders, the waterfall's picture and the radio.
-import { activity, piece } from './calls.js';
+import { activity, piece, latestOnly } from './calls.js';
 import * as messages from './messages.js';
 import { MODES, callingHz, engineName, modeName } from './modes.js';
 import { ask, createStore, settings } from './store.js';
@@ -48,7 +48,8 @@ const publish = () => {
     // The station in the operator's own contact stays that, also when its callsign is missing or misread for a while.
     const p = s.kind === 'me' ? null : messages.partnerAt(s); return p && s.kind !== 'cq' && messages.isPartner(s.call, p) ? { ...s, call: p, kind: 'with', other: null } : s;
   }).filter(s => { const keep = Date.now() - s.last <= (KEEP[s.kind] ?? 90) * 1000; if (!keep) signals.delete(s.id); return keep && s.hz + MODES[s.mode].width / 2 < TOP; });    // the radio passes nothing above that
-  rx.set({ signals: list.sort((a, b) => a.hz - b.hz) });
+  const now = latestOnly(list); for (const s of list) if (!now.includes(s)) signals.delete(s.id);
+  rx.set({ signals: now.sort((a, b) => a.hz - b.hz) });
 };
 setInterval(publish, 5000);
 function rescan() { run++; signals = new Map(); scanner.postMessage({ restart: run }); publish(); }

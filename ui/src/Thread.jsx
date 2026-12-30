@@ -8,7 +8,7 @@ import { Dialog } from './Dialog.jsx';
 import { LogContact } from './LogContact.jsx';
 import { TxButton } from './TxButton.jsx';
 import { ListenTools, ToolsButton } from './Tools.jsx';
-import { addressed, baseCall, readable } from './calls.js';
+import { addressed, baseCall, readable, callingCq } from './calls.js';
 import { noise, runs } from './copy.js';
 import { framed } from './framing.js';
 import { ALL, HEARD, chat, clearUnsorted, discard, move, open, spot } from './messages.js';
@@ -69,15 +69,17 @@ function ListenBar({ calls, write }) {
     <Group gap="xs"><Button size="xs" variant="subtle" onClick={write}>Write to everyone here</Button>{calls.map(call => <TxButton key={call} from={`respond ${call}`} size="xs" disabled={!mine} onClick={() => respond({ call, mode: at.mode, hz: at.hz })}>Respond to {call}</TxButton>)}</Group></Group><Group mt={6}><ToolsButton>Squelch</ToolsButton></Group>{at.tools && <ListenTools />}</>;
 }
 export function Thread({ openSettings }) {
-  const { view, thread, heard, practice, live, problem, chats, active } = useStore(chat, s => s), listening = useStore(rx, s => s.listening), playing = useStore(rx, s => s.source.startsWith('practice:')), freq = useStore(rx, s => s.rig.freq), busy = useStore(tx, s => s.phase !== 'idle' && s.chat === HEARD);
+  const { view, thread: theirs, heard, practice, live, problem, chats, active } = useStore(chat, s => s), listening = useStore(rx, s => s.listening), playing = useStore(rx, s => s.source.startsWith('practice:')), freq = useStore(rx, s => s.rig.freq), busy = useStore(tx, s => s.phase !== 'idle' && s.chat === HEARD);
   const mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz), mine = useStore(settings, s => s.call), [sure, ask] = useState(false), [logging, log] = useState(null), [writing, write] = useState(false), box = useRef(), stuck = useRef(true);
   const all = view === ALL, tap = view === HEARD, here = { mode, hz, freq: playing ? null : freq, practice: playing };
+  // A CQ is for everyone: it is under On the band, Live and History, not in the chat. One the operator moved here stays.
+  const thread = useMemo(() => theirs.filter(m => m.me || !m.aside || !callingCq(m.text, mine)), [theirs, mine]);
   // What was read here before the operator came is shown only if it is recent.
   const since = useMemo(Date.now, [view, mode, hz, here.freq]);
   // After a contact has ended, a few stray letters are most likely noise. They must not push its end off the screen and back.
   const before = all || tap ? null : sessions(thread.filter(m => m.id !== live?.id && (m.me || !noise(m)))).at(-1), signedOff = !!before && !!ended(before);
   // In a chat, text whose sender isn't clear yet shows at the end, so nothing is missed.
-  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) && (all || !live.noise) && !(signedOff && !live.call && !live.me && live.text.replace(/\s/g, '').length < 12) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
+  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) && (all || !live.noise) && (all || tap || live.me || !callingCq(live.text, mine)) && !(signedOff && !live.call && !live.me && live.text.replace(/\s/g, '').length < 12) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
   const saved = (all ? every : tap ? latest(spot(every, here), since) : thread).filter(m => m.id !== live?.id && (all || m.me || !noise(m))), shown = extra ? [...saved, extra] : saved, groups = sessions(shown);
   // Whoever is heard first goes on the left, whoever answers on the right.
   const sides = tap ? [...new Set(shown.filter(m => m.call && !m.me).map(m => m.call))] : [], recent = [...new Set(shown.filter(m => m.call && !m.me && m.t > Date.now() - 600000).map(m => m.call))].slice(-2);
@@ -87,7 +89,7 @@ export function Thread({ openSettings }) {
   useLayoutEffect(bottom);
   const loose = all && saved.some(m => !chats.some(c => c.call === m.call)), bar = tap && recent.length > 0 && !busy && !writing;
   const [, tick] = useState(0); useEffect(() => { const t = setInterval(() => tick(n => n + 1), 20000); return () => clearInterval(t); }, []);
-  const self = chats.find(c => c.call === view), strength = all || tap ? null : [...shown].reverse().find(m => !m.me && m.snr !== null && m.snr !== undefined)?.snr ?? null, rst = strength === null ? null : report(groups.at(-1).messages.filter(m => m.call === view));
+  const self = chats.find(c => c.call === view), strength = all || tap ? null : [...theirs].reverse().find(m => !m.me && m.snr !== null && m.snr !== undefined)?.snr ?? null, rst = strength === null ? null : report((sessions(theirs).at(-1)?.messages ?? []).filter(m => m.call === view));
   const title = all ? 'History' : tap ? (recent.length ? `Listening to ${recent.join(' and ')}` : 'Listening') : view;
   const about = all ? 'Everything HFchat has read on the signals you picked, newest last' : tap ? `${mode} at ${hz} Hz${active ? '' : ', no signal right now'}` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes${strength === null ? '' : `. Last heard at ${strength} dB SNR${rst ? `, RST about ${rst}` : ''}`}`;
   return (
@@ -100,7 +102,7 @@ export function Thread({ openSettings }) {
           {s.messages.map(m => { const to = !m.me && mine && !all && !tap ? addressed(m.text) : null, other = to && to !== mine ? to : null;
             return <Bubble key={m.id} m={m} live={m === extra} heard={all || tap} sort={all} other={other} side={other ? 'a' : tap && !m.me && m.call ? (sides.indexOf(m.call) === 1 ? 'b' : sides.indexOf(m.call) === 0 ? 'a' : 'c') : null} />; })}
           {!all && !tap && s.messages.some(m => m.call === view) && (!extra || s !== groups.at(-1)) && ended(s) && <End s={s} call={view} how={ended(s)} log={log} />}</div>)}
-        {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all && !tap ? 'Nothing from this station is saved yet.' : tap && spot(every, here).length ? 'Nothing read here in the last 10 minutes. What came before is under History.' : listening ? 'Nothing read here yet. Choose Listen in next to a station, or click a signal on the waterfall.' : "Choose your radio's sound input in Setup, or try a practice recording there."}</Text>}
+        {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all && !tap ? theirs.length ? 'No messages between you yet. Their CQs are under History.' : 'Nothing from this station is saved yet.' : tap && spot(every, here).length ? 'Nothing read here in the last 10 minutes. What came before is under History.' : listening ? 'Nothing read here yet. Choose Listen in next to a station, or click a signal on the waterfall.' : "Choose your radio's sound input in Setup, or try a practice recording there."}</Text>}
       </div>
       {!all && <footer>{problem && <Text size="xs" c="red" mb="xs">{problem}</Text>}{bar ? <ListenBar calls={playing ? [] : recent.filter(c => c !== mine)} write={() => write(true)} /> : <Composer key={view} to={tap ? null : view} openSettings={openSettings} />}</footer>}
       <Dialog opened={sure} onClose={() => ask(false)} title="Clear the history?">

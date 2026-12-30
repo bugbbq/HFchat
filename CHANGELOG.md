@@ -1,5 +1,10 @@
 # What's new
 
+## 0.18.1
+
+- A station's CQs no longer show in your chat with them, and CQs saved there before are gone from it too. They are still under **On the band**, **Live** and **History**.
+- A station that calls again after a pause is listed once under **On the band** and on the waterfall, not once for each call.
+
 ## 0.18.0
 
 - **RST** beside the signal's dB, such as "about 579", for the tuned signal, each chat and each message. It is an estimate: readability from how many letters are clear, strength from the dB. HFchat

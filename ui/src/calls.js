@@ -68,6 +68,11 @@ export function forMe(text, mine, talking) {
   return !!talking && !to && !new RegExp(`${START}CQ${EDGE}`).test(up);
 }
 
+/** Is this someone calling CQ, not a message that only mentions one, and not one to the operator? Also true while it is still arriving. */
+export const callingCq = (text, mine) => { const up = text.toUpperCase(); return !(mine && new RegExp(START + mine + EDGE).test(up)) && new RegExp(`^[^A-Z0-9]*CQ${EDGE}|CQ[\\s,.]+(?:CQ|DE)${EDGE}|${START}TU\\s+${TOKEN}\\s+CQ${EDGE}`).test(up); };
+/** A station that comes back after a pause can get a second signal from the scanner. Leaves out the earlier ones that have stopped. */
+export const latestOnly = signals => signals.filter(s => s.on || !s.call || !signals.some(o => o !== s && o.call === s.call && (o.on || o.last > s.last || (o.last === s.last && o.id > s.id))));
+
 /** Does this text sign `call` more than once? Then it was hardly a misreading. */
 const count = (text, call) => (text.toUpperCase().match(new RegExp(START + TOKEN + EDGE, 'g')) ?? []).filter(t => baseCall(t) === call).length;
 export const repeats = (text, call) => count(text, call) > 1;

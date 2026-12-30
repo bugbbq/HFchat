@@ -122,3 +122,4 @@ Every transmission has a stop control and a time limit. Test receive first, then
 - 0.17.0: noise no longer takes the end of a finished chat away (`signedOff` in `ui/src/Thread.jsx`). `latest` in `ui/src/sessions.js` leaves out what was long over when the operator tuned there. Levels are
   kept in `drives` under both "20m PSK31" and "20m". `tail` in the settings is "k" or "btu".
 - 0.18.0: `ui/src/report.js` estimates the RST: 6 dB for each S-unit, 0 dB in 2500 Hz being S5 to S6. Messages are saved without marks when no letter in them was doubtful; `doubtful` now counts those as clear.
+- 0.18.1: a chat hides `aside` messages that are CQs (`callingCq`); they stay in the database. The scanner forgets a signal after 90 s of silence but the list keeps it up to 600 s, so a returning station came as a new signal: `latestOnly` drops the stopped ones.
