@@ -90,6 +90,7 @@ const ASK = {
   edit: what => { if (['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(what)) win?.webContents[what](); }, zoom: z => win?.webContents.setZoomFactor(Math.max(.7, Math.min(2, Number(z) || 1))),
   fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), conditions: () => conditions(), update: () => check(app.getVersion()), canUpdate: () => updater.at.why ?? null, getUpdate: () => updater.prepare(), updateState: () => updater.state, stopUpdate: () => updater.stop(), updateResult: () => updater.result(),
   applyUpdate: async () => { if (tx.busy) throw new Error('HFchat is sending. Wait until it has finished.'); const { relaunch } = await updater.apply(process.argv.slice(1)); if (relaunch) app.relaunch(); setTimeout(() => app.quit(), 100); }, download: () => shell.openExternal(RELEASES),
+  qrz: call => { if (!/^[A-Z0-9]{3,12}$/.test(call)) throw new Error('That is not a callsign'); return shell.openExternal(`https://www.qrz.com/db/${call}`); },
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),
 };
 ipcMain.handle('ask', (event, what, ...args) => {

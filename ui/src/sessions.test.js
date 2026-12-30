@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GAP, SILENT, details, ended, loggedAs, sessions, when } from './sessions.js';
+import { GAP, SILENT, details, ended, latest, loggedAs, sessions, when } from './sessions.js';
 const m = (t, band = '40m', mode = 'PSK31') => ({ id: String(t), t, band, mode, freq: 7070000 });
 test('a new session after a long gap, or a change of band or mode', () => {
   const s = sessions([m(0), m(1000), m(GAP + 2000), m(GAP + 3000, '20m'), m(GAP + 4000, '20m', 'JTTY')]);
@@ -23,4 +23,11 @@ test('when a session has ended', () => {
   for (const t of ['tu 73 W4XAB de N0CALL sk', 'W4XAB de N0CALL SK ', 'de N0CALL SK e t', '73 73 sk sk']) assert.equal(ended(s('hello k', t), 2000), 'sk', t);
   for (const t of ['hello k', 'I will ask', 'my task', 'sky is blue', 'SK sounds like the end but there is more']) assert.equal(ended(s(t), 2000), null, t);
   assert.equal(ended(s('hello k'), 1001 + SILENT), 'quiet');
+});
+test('coming to a spot shows what was read there only if it is recent', () => {
+  const at = (...t) => t.map(x => ({ t: x })), T = 1e9;
+  assert.equal(latest(at(T - 2 * SILENT, T - 1000), T).length, 2);                      // still going on: all of it
+  assert.deepEqual(latest(at(T - 3 * SILENT, T - SILENT - 1), T), []);                    // long over
+  assert.deepEqual(latest(at(T - SILENT - 1, T + 5000), T), at(T + 5000));                // only what came since
+  assert.equal(latest(at(T + 1, T + 9 * SILENT), T).length, 2); assert.deepEqual(latest([], T), []);
 });

@@ -22,13 +22,13 @@ export const signs = (typed, mine) => new RegExp(`(^|\\s)((DE|CQ)\\s+${mine}(\\s
 
 /**
  * { text, at }: what goes out, and for each letter of it the place in `typed` it came from (-1 before it, Infinity after).
- * "k" means "your turn", unless the text already says it is ending; JTTY marks the end of a message itself. FSQ puts the sender
+ * "k", or "btu" if the operator prefers it, means "your turn", unless the text already says it is ending; JTTY marks the end of a message itself. FSQ puts the sender
  * first, with a check code, and then who it is for, so that FSQCALL shows the message to that station.
  */
-export function compose(typed, { to = null, mine, mode, bare = signs(typed, mine) }) {
-  const jtty = mode === 'JTTY', fsq = mode.startsWith('FSQ'), de = capitals(mode) ? 'DE' : 'de', k = capitals(mode) ? ' K' : ' k', body = plain(typed, mode); if (!body.text) return { text: '', at: [] };
+export function compose(typed, { to = null, mine, mode, bare = signs(typed, mine), tail = 'k' }) {
+  const jtty = mode === 'JTTY', fsq = mode.startsWith('FSQ'), de = capitals(mode) ? 'DE' : 'de', k = ` ${capitals(mode) ? tail.toUpperCase() : tail}`, body = plain(typed, mode); if (!body.text) return { text: '', at: [] };
   if (bare) return body;
-  const over = jtty || fsq || /(^|\s)(k|kn|sk|bk|ar|cl)[.!]?$/i.test(body.text);
+  const over = jtty || fsq || /(^|\s)((k|kn|sk|bk|ar|cl)|btu(\s\S+)?)[.!]?$/i.test(body.text);
   const before = fsq ? `${hail(mine)}${to ? asWritten(to) : 'allcall'} ` : to ? `${to} ${de} ${mine} ` : '', after = (to || fsq ? '' : ` ${de} ${mine}`) + (over ? '' : k);
   return { text: before + body.text + after, at: [...Array(before.length).fill(-1), ...body.at, ...Array(after.length).fill(Infinity)] };
 }

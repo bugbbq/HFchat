@@ -16,6 +16,8 @@ export const SILENT = 10 * 60 * 1000;
 const over = text => /(^|\s)sk\W*$/i.test(text) || /(^|\s)SK\s.{0,3}$/.test(text) || /\b73\b.*\ssk\b/i.test(text);
 /** Is this session finished? 'sk' if one of them signed off, 'quiet' if nothing came for ten minutes, or null. */
 export const ended = (s, now = Date.now()) => (s.messages.slice(-3).some(m => over(m.text)) ? 'sk' : now - s.end > SILENT ? 'quiet' : null);
+/** What was read on a spot, without what was already over for ten minutes when the operator came there at `since`. */
+export const latest = (messages, since) => { const old = messages.filter(m => m.t <= since).at(-1); return old && since - old.t > SILENT ? messages.filter(m => m.t > since) : messages; };
 /** The logged contact that covers a session, if there is one. */
 export const loggedAs = (s, contacts) => contacts.find(c => c.band === s.band && c.mode === s.mode && c.t_on <= s.end + 60000 && c.t_off >= s.start - 60000) ?? null;
 

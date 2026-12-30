@@ -1,17 +1,21 @@
 import { ActionIcon, Autocomplete, Button, SimpleGrid, Group, Menu, Text, TextInput } from '@mantine/core';
-import { IconArrowForwardUp, IconDotsVertical, IconMoodSmile, IconStar, IconStarFilled, IconStarOff, IconTrash } from '@tabler/icons-react';
+import { IconArrowForwardUp, IconDotsVertical, IconExternalLink, IconMoodSmile, IconStar, IconStarFilled, IconStarOff, IconTrash } from '@tabler/icons-react';
 import { useEffect, useId, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { baseCall } from './calls.js';
 import { chat, keep, mark, moveChat, open, removeChat } from './messages.js';
 import { fail, good } from './notes.jsx';
-import { createStore, useStore } from './store.js';
+import { ask, createStore, useStore } from './store.js';
 
 const asked = createStore({ what: null, call: null });
 export const newChat = () => asked.set({ what: 'new', call: null });
 const favor = (call, fav) => mark(call, { fav: !fav }).catch(fail("That couldn't be saved"));
+const lookUp = call => ask('qrz', baseCall(call) ?? call).catch(fail("The QRZ page couldn't be opened"));
+/** Opens a station's page on QRZ in the browser. */
+export const QrzButton = ({ call }) => <Button size="compact-xs" variant="light" aria-label={`Look up ${call} on QRZ`} title={`Look up ${call} on QRZ`} rightSection={<IconExternalLink size={13} stroke={1.75} />} onClick={() => lookUp(call)}>QRZ</Button>;
 const Choices = ({ call, fav }) => (
   <Menu.Dropdown>
+    <Menu.Item leftSection={<IconExternalLink size={16} stroke={1.5} />} onClick={() => lookUp(call)}>Look up on QRZ</Menu.Item><Menu.Divider />
     <Menu.Item leftSection={<IconMoodSmile size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'emoji', call })}>Choose an emoji</Menu.Item>
     <Menu.Item leftSection={fav ? <IconStarOff size={16} stroke={1.5} /> : <IconStar size={16} stroke={1.5} />} onClick={() => favor(call, fav)}>{fav ? 'Remove from favorites' : 'Add to favorites'}</Menu.Item><Menu.Divider />
     <Menu.Item leftSection={<IconArrowForwardUp size={16} stroke={1.5} />} onClick={() => asked.set({ what: 'move', call })}>Move to another chat</Menu.Item>

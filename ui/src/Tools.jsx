@@ -1,9 +1,9 @@
-import { ActionIcon, Button, Checkbox, Code, Group, Menu, Progress, Slider, Switch, Text, TextInput, Textarea } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Code, Group, Menu, Progress, SegmentedControl, Slider, Switch, Text, TextInput, Textarea } from '@mantine/core';
 import { IconChevronDown, IconChevronUp, IconPlus, IconVariable, IconWaveSine } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
 import { TxButton } from './TxButton.jsx';
-import { STARTERS, TAGS, expand } from './macros.js';
+import { STARTERS, TAGS, expand, retail } from './macros.js';
 import { chat } from './messages.js';
 import { onScale, rx, setSquelch } from './receiver.js';
 import { createStore, settings, useStore } from './store.js';
@@ -47,11 +47,16 @@ function Squelch() {
     <Slider value={value} onChange={setSquelch} min={0} max={100} step={5} marks={[{ value: 50 }]} label={v => (v === 50 ? 'Usual setting' : `${v}%`)} thumbLabel="Squelch" />
     <Text size="xs" c="dimmed" mt={6}>{active && hidden ? "There's a signal, but it's below this level." : value < 25 ? 'This low, noise shows up as stray letters.' : `Highest in the last 15 seconds: ${peak}%. Between signals, set the handle just above that.`}</Text></section>;
 }
-/** "Sound level", or "Sound level on 20m" when each band has its own. */
-export function DriveTitle() { const band = useStore(rx, s => s.rig.band), own = useStore(settings, s => s.driveByBand); return own && band ? `Sound level on ${band}` : 'Sound level'; }
+/** "Sound level", or "Sound level on 20m in PSK31" when each has its own. */
+export function DriveTitle() { const band = useStore(rx, s => s.rig.band), own = useStore(settings, s => s.driveByBand), mode = useStore(settings, s => s.mode); return own && band ? `Sound level on ${band} in ${mode}` : 'Sound level'; }
 export function DriveByBand(props) {
   const s = useStore(settings, x => x), band = useStore(rx, x => x.rig.band);
-  return <Checkbox size="xs" label="Save per band" checked={s.driveByBand} onChange={e => setDriveByBand(e.currentTarget.checked)} description={s.driveByBand && band && !s.drives[band] ? `Nothing saved for ${band} yet, so this is the last level you used.` : undefined} {...props} />;
+  return <Checkbox size="xs" label="Save per band and mode" checked={s.driveByBand} onChange={e => setDriveByBand(e.currentTarget.checked)} description={s.driveByBand && band && !s.drives[`${band} ${s.mode}`] ? `Nothing saved for ${band} in ${s.mode} yet, so this is the last level you used.` : undefined} {...props} />;
+}
+/** How a message ends when it is the other station's turn. Macros that end the old way change along, where the operator can see it. */
+function Tail() {
+  const tail = useStore(settings, s => s.tail), busy = useStore(tx, s => s.phase !== 'idle');
+  return <Group gap="xs" mt="sm"><Text size="sm" id="tail">End messages with</Text><SegmentedControl size="xs" aria-labelledby="tail" disabled={busy} value={tail} onChange={to => settings.set({ tail: to, macros: retail(macros(), to) })} data={[{ value: 'k', label: 'K' }, { value: 'btu', label: 'BTU' }]} /></Group>;
 }
 /** What opens while only listening: nothing in it sends. */
 export const ListenTools = () => <div className="tools" data-few id="tools"><Squelch /></div>;
@@ -62,7 +67,7 @@ export function Tools({ use, no }) {
     <div className="tools" id="tools">
       <section aria-label="Macros"><Group justify="space-between" mb={6}><Text size="sm" fw={600} component="h3">Macros</Text><Text size="xs" c="dimmed" id="how">Click to send, right-click to edit</Text></Group>
         <Group gap={6}>{list.map(m => <TxButton key={m.id} from={`macro ${m.id}`} during size="xs" variant="default" aria-describedby="how" title={m.text} onClick={() => use(m)} onContextMenu={e => { e.preventDefault(); editMacro(m.id); }}>{m.title}</TxButton>)}
-          <ActionIcon size={30} variant="subtle" aria-label="New macro" title="New macro" onClick={() => editMacro('new')}><IconPlus size={18} stroke={1.5} /></ActionIcon></Group></section>
+          <ActionIcon size={30} variant="subtle" aria-label="New macro" title="New macro" onClick={() => editMacro('new')}><IconPlus size={18} stroke={1.5} /></ActionIcon></Group><Tail /></section>
       <section aria-label="Sound level"><Group justify="space-between" mb={6}><Text size="sm" fw={600} component="h3"><DriveTitle /></Text><Text size="xs" c="dimmed" className="num">{drive}%</Text></Group>
         <Group gap="md" wrap="nowrap"><Slider flex={1} value={drive} onChange={setDrive} min={1} max={100} label={v => `${v}%`} thumbLabel="Sound level" />
           <TxButton from="tune" w={90} px="xs" size="xs" variant="default" leftSection={<IconWaveSine size={16} stroke={1.5} />} disabled={no} title="Sends a steady tone, for up to a minute" onClick={tune}>Tune</TxButton></Group>

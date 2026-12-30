@@ -28,3 +28,9 @@ test('FSQ is addressed the way FSQCALL reads it', () => {
   assert.equal(frame('Hello', 'W4XAB', 'K1ABC', 'FSQ 4.5'), `k1abc:${check('k1abc')}w4xab Hello`); assert.equal(frame('Hello', null, 'K1ABC', 'FSQ 3'), `k1abc:${check('k1abc')}allcall Hello`); assert.match(cq('K1ABC', 'FSQ 3'), /^k1abc:[0-9a-f]{2}cqcqcq$/);
   assert.equal(frame(cq('K1ABC', 'FSQ 3'), null, 'K1ABC', 'FSQ 3'), cq('K1ABC', 'FSQ 3'));
 });
+test('"btu" in place of "k"', () => {
+  const o = { to: 'W4XAB', mine: 'K1ABC', tail: 'btu' }, t = (x, mode = 'PSK31') => compose(x, { ...o, mode }).text;
+  assert.equal(t('hello'), 'W4XAB de K1ABC hello btu'); assert.equal(t('hello', 'RTTY 45'), 'W4XAB DE K1ABC HELLO BTU'); assert.equal(t('hello', 'JTTY'), 'W4XAB DE K1ABC HELLO');
+  for (const end of ['73 sk', 'over k', 'back btu', 'btu Zach']) assert.equal(t(end), `W4XAB de K1ABC ${end}`);
+  assert.equal(around('hello', { ...o, mode: 'PSK31' }).after, ' btu');
+});

@@ -140,7 +140,7 @@ radio, or if it crashes. As a last safeguard, set the radio's own transmit time-
 and HFchat says it refused to transmit, add `-P RIG` to the command that starts it.
 
 **Macros and controls**, under the message box, has your macros, the sound level, a **Tune** button that sends a steady tone for up to a
-minute, and the squelch. Tick **Save per band** to give every band a sound level of its own. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
+minute, and the squelch. Tick **Save per band and mode** to give every mode on every band a sound level of its own. Choose whether your messages end with **K** or **BTU**. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
 
 ## When copy is poor
 

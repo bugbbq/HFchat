@@ -38,5 +38,7 @@ export const STARTERS = [
   { id: '73', title: '73', text: 'Thanks for the chat, <NAME>! 73 <CALL> de <MYCALL> sk', now: true },
   { id: 'qrz', title: 'QRZ?', text: 'QRZ? de <MYCALL> <MYCALL> k', now: true },
 ];
+/** The macros with "k" or "btu" at their end changed to `tail`. Calls to everyone keep their "k". */
+export const retail = (macros, tail) => macros.map(m => (/^\s*(CQ|QRZ)\b/i.test(m.text) ? m : { ...m, text: m.text.replace(/(\s)(k|btu)(\s*)$/i, (_, a, was, b) => a + (was === was.toUpperCase() ? tail.toUpperCase() : tail) + b) }));
 /** The same macros before 0.11, when HFchat still put callsigns and "k" around them. */
 export const WAS = { answer: '<CALL> <CALL> de <MYCALL> <MYCALL>', report: "Thanks for the call. You're <RST> <RST>. Name is <MYNAME>, in <MYQTH>. How copy?", again: 'Sorry, I missed some of that. Please say again.', 73: 'Thanks for the chat, <NAME>! 73 sk' };

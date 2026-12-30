@@ -4,7 +4,7 @@ import { TOKEN, alike, baseCall } from './calls.js';
 const GAP = '[\\s,.:;]', END = '(?![A-Z0-9/])', CALLS = `${TOKEN}(?:${GAP}+${TOKEN})*${END}`;
 const HEAD = new RegExp(`^\\W*(?:${CALLS}${GAP}+)?DE\\s+(${TOKEN})${END}${GAP}*`, 'i'), AGAIN = new RegExp(`^(${TOKEN})${END}${GAP}*`, 'i');
 const FSQ = new RegExp(`^\\s*[A-Z0-9/]{3,20}:[0-9a-f]{2}\\s*(?:(?:allcall|${TOKEN})${END}${GAP}*)?`, 'i');
-const TAIL = new RegExp(`(?:^|\\s+)(?:(?:${CALLS}${GAP}+)?DE\\s+${CALLS}(?:${GAP}+(?:pse\\s+)?(?:kn?|sk|bk|ar|cl))?|(?:pse\\s+)?(?:kn?|sk|bk|ar|cl))\\W*$`, 'i');
+const TAIL = new RegExp(`(?:^|\\s+)(?:(?:${CALLS}${GAP}+)?DE\\s+${CALLS}(?:${GAP}+(?:pse\\s+)?(?:kn?|btu|sk|bk|ar|cl))?|(?:pse\\s+)?(?:kn?|btu|sk|bk|ar|cl))\\W*$`, 'i');
 const ARRIVING = new RegExp(`^\\W*(?:${TOKEN}${GAP}+)+(?:D|DE|DE\\s+[A-Z0-9/]*)$`, 'i');
 
 /**

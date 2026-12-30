@@ -1,8 +1,8 @@
 import { ActionIcon, Anchor, Badge, Button, Divider, Group, SegmentedControl, Text, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconArrowForwardUp, IconCheck, IconEar, IconNotebook, IconTrash } from '@tabler/icons-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Band } from './App.jsx';
-import { ChatContext, ChatMenu } from './ChatMenu.jsx';
+import { ChatContext, ChatMenu, QrzButton } from './ChatMenu.jsx';
 import { Composer } from './Composer.jsx';
 import { Dialog } from './Dialog.jsx';
 import { LogContact } from './LogContact.jsx';
@@ -16,7 +16,7 @@ import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { rx } from './receiver.js';
 import { respond } from './respond.js';
-import { ended, loggedAs, sessions, when } from './sessions.js';
+import { ended, latest, loggedAs, sessions, when } from './sessions.js';
 import { settings, useStore } from './store.js';
 import { tx } from './transmit.js';
 
@@ -71,9 +71,13 @@ export function Thread({ openSettings }) {
   const { view, thread, heard, practice, live, problem, chats, active } = useStore(chat, s => s), listening = useStore(rx, s => s.listening), playing = useStore(rx, s => s.source.startsWith('practice:')), freq = useStore(rx, s => s.rig.freq), busy = useStore(tx, s => s.phase !== 'idle' && s.chat === HEARD);
   const mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz), mine = useStore(settings, s => s.call), [sure, ask] = useState(false), [logging, log] = useState(null), [writing, write] = useState(false), box = useRef(), stuck = useRef(true);
   const all = view === ALL, tap = view === HEARD, here = { mode, hz, freq: playing ? null : freq, practice: playing };
+  // What was read here before the operator came is shown only if it is recent.
+  const since = useMemo(Date.now, [view, mode, hz, here.freq]);
+  // After a contact has ended, a few stray letters are most likely noise. They must not push its end off the screen and back.
+  const before = all || tap ? null : sessions(thread.filter(m => m.id !== live?.id && (m.me || !noise(m)))).at(-1), signedOff = !!before && !!ended(before);
   // In a chat, text whose sender isn't clear yet shows at the end, so nothing is missed.
-  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) && (all || !live.noise) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
-  const saved = (all ? every : tap ? spot(every, here) : thread).filter(m => m.id !== live?.id && (all || m.me || !noise(m))), shown = extra ? [...saved, extra] : saved, groups = sessions(shown);
+  const extra = live && (all || tap || live.call === view || (!live.call && !live.me)) && (all || !live.noise) && !(signedOff && !live.call && !live.me && live.text.replace(/\s/g, '').length < 12) ? live : null, every = [...heard, ...practice].sort((a, b) => a.t - b.t);
+  const saved = (all ? every : tap ? latest(spot(every, here), since) : thread).filter(m => m.id !== live?.id && (all || m.me || !noise(m))), shown = extra ? [...saved, extra] : saved, groups = sessions(shown);
   // Whoever is heard first goes on the left, whoever answers on the right.
   const sides = tap ? [...new Set(shown.filter(m => m.call && !m.me).map(m => m.call))] : [], recent = [...new Set(shown.filter(m => m.call && !m.me && m.t > Date.now() - 600000).map(m => m.call))].slice(-2);
   const bottom = () => { if (stuck.current && box.current) box.current.scrollTop = box.current.scrollHeight; };
@@ -87,15 +91,15 @@ export function Thread({ openSettings }) {
   const about = all ? 'Everything HFchat has read on the signals you picked, newest last' : tap ? `${mode} at ${hz} Hz${active ? '' : ', no signal right now'}` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes${strength === null ? '' : `. Last heard at ${strength} dB SNR`}`;
   return (
     <section className="thread" data-listening={tap || undefined} aria-labelledby="title">
-      <ChatContext call={all || tap ? null : view} fav={self?.fav}><header><Group gap="sm" wrap="nowrap">{(tap || all) && <IconEar size={24} stroke={1.5} aria-hidden />}<div><Title order={2} size="h4" id="title">{self?.emoji && <span className="emoji">{self.emoji}</span>}{title}</Title><Text size="sm" c="dimmed">{about}</Text></div></Group>
+      <ChatContext call={all || tap ? null : view} fav={self?.fav}><header><Group gap="sm" wrap="nowrap">{(tap || all) && <IconEar size={24} stroke={1.5} aria-hidden />}<div><Group gap="xs" wrap="nowrap"><Title order={2} size="h4" id="title">{self?.emoji && <span className="emoji">{self.emoji}</span>}{title}</Title>{!all && !tap && <QrzButton call={view} />}</Group><Text size="sm" c="dimmed">{about}</Text></div></Group>
         {!all && !tap ? <ChatMenu call={view} fav={self?.fav} /> : <Group gap="sm" wrap="nowrap">{all && loose && <Button variant="subtle" color="red" size="xs" leftSection={<IconTrash size={16} stroke={1.5} />} onClick={() => ask(true)}>Clear history</Button>}
           <SegmentedControl size="sm" aria-label="What to show" value={view} onChange={open} data={[{ value: HEARD, label: 'Live' }, { value: ALL, label: 'History' }]} /></Group>}</header></ChatContext>
       <div className="log" ref={box} role="log" aria-live="off" tabIndex={0} aria-label="Messages" onScroll={e => { const b = e.currentTarget; stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
         {groups.map(s => <div className="session" key={s.id}><Break s={s} call={!all && !tap && s.messages.some(m => m.call === view) ? view : null} log={log} />
           {s.messages.map(m => { const to = !m.me && mine && !all && !tap ? addressed(m.text) : null, other = to && to !== mine ? to : null;
             return <Bubble key={m.id} m={m} live={m === extra} heard={all || tap} sort={all} other={other} side={other ? 'a' : tap && !m.me && m.call ? (sides.indexOf(m.call) === 1 ? 'b' : sides.indexOf(m.call) === 0 ? 'a' : 'c') : null} />; })}
-          {!all && !tap && s.messages.some(m => m.call === view) && (!live || s !== groups.at(-1)) && ended(s) && <End s={s} call={view} how={ended(s)} log={log} />}</div>)}
-        {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all && !tap ? 'Nothing from this station is saved yet.' : listening ? 'Nothing read here yet. Choose Listen in next to a station, or click a signal on the waterfall.' : "Choose your radio's sound input in Setup, or try a practice recording there."}</Text>}
+          {!all && !tap && s.messages.some(m => m.call === view) && (!extra || s !== groups.at(-1)) && ended(s) && <End s={s} call={view} how={ended(s)} log={log} />}</div>)}
+        {!groups.length && <Text c="dimmed" ta="center" m="auto" maw={420}>{!all && !tap ? 'Nothing from this station is saved yet.' : tap && spot(every, here).length ? 'Nothing read here in the last 10 minutes. What came before is under History.' : listening ? 'Nothing read here yet. Choose Listen in next to a station, or click a signal on the waterfall.' : "Choose your radio's sound input in Setup, or try a practice recording there."}</Text>}
       </div>
       {!all && <footer>{problem && <Text size="xs" c="red" mb="xs">{problem}</Text>}{bar ? <ListenBar calls={playing ? [] : recent.filter(c => c !== mine)} write={() => write(true)} /> : <Composer key={view} to={tap ? null : view} openSettings={openSettings} />}</footer>}
       <Dialog opened={sure} onClose={() => ask(false)} title="Clear the history?">

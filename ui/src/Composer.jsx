@@ -86,7 +86,7 @@ function Sturdier({ to, busy }) {
 }
 export function Composer({ to, openSettings }) {
   const s = useStore(settings, x => x), r = useStore(rx, x => x), t = useStore(tx, x => x), key = to ?? HEARD, draft = useStore(drafts, x => x[key] ?? ''), hearing = useStore(chat, x => x.active), [time, setTime] = useState(0), [gaps, askGaps] = useState(null);
-  const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), ready = expand(value, facts(to)), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode }).text : '', long = time > s.limit;
+  const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), ready = expand(value, facts(to)), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode, tail: s.tail }).text : '', long = time > s.limit;
   useEffect(() => { if (busy) return; let on = true; const w = setTimeout(async () => { const x = await measure(s.mode, full); if (on) setTime(x); }, 250); return () => { on = false; clearTimeout(w); }; }, [full, s.mode, busy]);
   const elsewhere = !busy && to && r.signals.filter(x => x.call === to && x.last > (changed.get(to) ?? 0)).sort((a, b) => b.last - a.last)[0], moved = elsewhere && (elsewhere.mode !== s.mode || Math.abs(elsewhere.hz - s.hz) > 25) ? elsewhere : null;
   // Where this chat left off, if that isn't where the radio is now. While they are being heard, the line above says where instead.
@@ -115,7 +115,7 @@ export function Composer({ to, openSettings }) {
       go(text, draft, true, `macro ${m.id}`);
     });
   };
-  const around = live ? frame(value, { to: t.to, mine: s.call, mode: s.mode, bare: t.bare }) : null;
+  const around = live ? frame(value, { to: t.to, mine: s.call, mode: s.mode, bare: t.bare, tail: s.tail }) : null;
   const hint = live ? (t.phase === 'starting' ? 'Getting ready to send' : t.phase === 'stopping' ? 'Going back to receive' : t.full ? "That's your time limit. The rest stays here for the next message." : t.closed ? 'Finishing. Anything more stays here for the next message.' : 'On the air. Keep typing to add more.')
     : busy ? (t.chat === 'tune' ? 'Sending a steady tone' : t.chat === 'test' ? 'Sending the test' : t.to ? `On the air to ${t.to}` : 'On the air') : full && hearing ? 'Someone is still sending here. Wait until they finish, then press Send.' : ready.missing.length ? 'HFchat will ask for what it needs before sending' : full && ready.text !== value ? <>Goes out as: {full.length > 90 ? `${full.slice(0, 60)}…${full.slice(-26)}` : full}</> : `Sends on ${mhz(r.rig.freq ?? 0)} MHz in ${s.mode} at ${s.hz} Hz`;
   return (<>

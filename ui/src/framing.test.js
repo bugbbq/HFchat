@@ -26,3 +26,6 @@ test('it takes off just what HFchat puts on', () => {
     assert.equal(said(text), own.replace(/ sk$/i, ''), `${mode}: ${text}`);
   }
 });
+test('"btu" at the end is a sign-off, a name after it is not', () => {
+  assert.equal(said('W4XAB de K7XDE nice rig btu'), 'nice rig'); assert.equal(said('W4XAB de K7XDE nice rig W4XAB de K7XDE BTU'), 'nice rig'); assert.equal(said('W4XAB de K7XDE nice rig btu Zach'), 'nice rig btu Zach');
+});

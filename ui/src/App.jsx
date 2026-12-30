@@ -34,7 +34,7 @@ export function BandMenu() {
       <Menu.Target><Button variant="default" disabled={!on} loading={tuning} rightSection={<IconChevronDown size={16} stroke={1.5} />} aria-label={`${rig.band ?? 'Band'}, change band`}>{rig.band ?? 'Band'}</Button></Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{BANDS.some(b => hasSpot(mode, b)) ? `Go to the usual ${mode} spot` : `${mode} has no spots of its own. These are the usual digital ones.`}</Menu.Label>
-        {BANDS.map(b => { const f = callingHz(mode, b); return <Menu.Item key={b} disabled={!f} onClick={() => goTo(mode, b).catch(fail("The radio didn't move"))} leftSection={<Band band={b} w={56} />} rightSection={<Group gap={6} wrap="nowrap">{f && !hasSpot(mode, b) && BANDS.some(x => hasSpot(mode, x)) ? <Text size="xs" c="dimmed">digital</Text> : null}<Text size="sm" className="num">{f ? mhz(f) : 'none'}</Text></Group>}>{now?.bands[b] ? <span className="cond" data-is={now.bands[b]}>{now.bands[b]}</span> : <span />}</Menu.Item>; })}
+        {BANDS.map(b => { const f = callingHz(mode, b); return <Menu.Item key={b} disabled={!f} onClick={() => goTo(mode, b).catch(fail("The radio didn't move"))} leftSection={<Band band={b} w={56} />} rightSection={now?.bands[b] ? <span className="cond" data-is={now.bands[b]}>{now.bands[b]}</span> : <span className="cond" data-is="" />}><Group gap={8} wrap="nowrap"><Text size="sm" w={62} ta="right" className="num">{f ? mhz(f) : 'none'}</Text>{f && !hasSpot(mode, b) && BANDS.some(x => hasSpot(mode, x)) ? <Text size="xs" c="dimmed">digital</Text> : null}</Group></Menu.Item>; })}
         {now && <Menu.Label>{now.day ? 'Daytime' : 'Nighttime'} conditions by N0NBH, hamqsl.com</Menu.Label>}
       </Menu.Dropdown>
     </Menu>);

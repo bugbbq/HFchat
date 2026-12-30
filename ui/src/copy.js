@@ -42,5 +42,5 @@ export function trimEnd({ text, doubt }) {
   if (doubt?.length !== text.length) return { text, doubt };
   let end = text.length; while (end && (doubt[end - 1] === '?' || !text[end - 1].trim())) end--;
   const tail = text.slice(end).replace(/\s/g, '');
-  return tail.length >= 3 && /(^|\s)(k|kn|sk|bk)$/i.test(text.slice(0, end)) ? { text: text.slice(0, end), doubt: doubt.slice(0, end) } : { text, doubt };
+  return tail.length >= 3 && /(^|\s)(k|kn|btu|sk|bk)$/i.test(text.slice(0, end)) ? { text: text.slice(0, end), doubt: doubt.slice(0, end) } : { text, doubt };
 }

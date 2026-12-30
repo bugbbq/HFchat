@@ -135,24 +135,24 @@ sending.onChange(m => {
   if (m.off) { set({ stuck: false }); release?.(); }
 });
 export const stop = () => now?.stop('Stopped');
-export const setDrive = drive => { const { driveByBand, drives } = settings.get(), band = rx.get().rig.band; settings.set({ drive, drives: driveByBand && band ? { ...drives, [band]: drive } : drives }); if (now?.gain && !now.cut) now.gain.gain.setTargetAtTime((drive / 100) ** 2, now.ctx.currentTime, .02); };
+export const setDrive = drive => { const { driveByBand, drives, mode } = settings.get(), band = rx.get().rig.band; settings.set({ drive, drives: driveByBand && band ? { ...drives, [band]: drive, [`${band} ${mode}`]: drive } : drives }); if (now?.gain && !now.cut) now.gain.gain.setTargetAtTime((drive / 100) ** 2, now.ctx.currentTime, .02); };
 
-/** Whether each band keeps a sound level of its own. The band in use starts with the present one. */
+/** Whether each mode on each band keeps a sound level of its own. The one in use starts with the present level. */
 export const setDriveByBand = driveByBand => { settings.set({ driveByBand }); if (driveByBand) setDrive(settings.get().drive); };
-let driveBand = null;
-/** Goes to the band's own level after a change of band. A band without one keeps the last level used. */
+let driveAt = null;
+/** Goes to the saved level after a change of band or mode: the one for both, or else the last one used on that band. Without either, the level stays. */
 function bandDrive() {
-  const band = rx.get().rig.band, { driveByBand, drives, drive } = settings.get(); if (!band || band === driveBand) return; driveBand = band;
-  if (driveByBand && drives[band] && drives[band] !== drive) settings.set({ drive: drives[band] });
+  const band = rx.get().rig.band, { driveByBand, drives, drive, mode } = settings.get(), at = `${band} ${mode}`; if (!band || at === driveAt) return; driveAt = at;
+  const saved = drives[at] ?? drives[band]; if (driveByBand && saved && saved !== drive) settings.set({ drive: saved });
 }
-rx.watch(() => bandDrive()); bandDrive();
+rx.watch(() => bandDrive()); settings.watch(() => bandDrive()); bandDrive();
 
 /**
  * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.
  * `chat` names the box, so more can be typed there meanwhile; `from` names the button. `canned`: a macro or CQ, sent just as it is, without callsigns around it, and not put back in the box.
  */
 export async function send(typed, to, chat, canned = false, from = 'send') {
-  const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare }), first = words(typed); if (!first.text) return typed;
+  const { mode, hz, call: mine, tail } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare, tail }), first = words(typed); if (!first.text) return typed;
   try {
     const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed, from, bare, canned: canned ? typed.length : 0 });
     const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;
