@@ -1,7 +1,15 @@
 # What's new
 
-## 0.18.1
+## 0.19.0
 
+- **Spots**: a pane beside what you hear lists stations that others have heard in the last 15 minutes, from [PSK Reporter](https://pskreporter.info), with band, mode and place. Filter by band or mode, and sort by time or band, either way round.
+  Point at one and choose **Tune** to move your radio there. That never transmits. Fold the pane to a strip that counts the spots on each band. Your own callsign is left out.
+- PSK Reporter answers three questions every five minutes, each about one mode. HFchat asks about PSK31, JTTY, RTTY and Olivia most often, and about the mode you filter by first.
+- **On the air** in your chats: a line says when a station you know is heard here, or was spotted elsewhere in the last 10 minutes.
+- Turn spots off, or refresh them less often, under **Setup > Look and chats**.
+- **Suggested words**: where a few letters are doubtful and only one common word fits, HFchat shows that word, underlined and in italics. Point at it to see what was received. Callsigns, numbers and names are left alone, and your saved messages keep
+  what was received. You can turn it off under **Setup > Look and chats**.
+- The RST no longer starts too low while the decoder is still finding a signal.
 - A station's CQs no longer show in your chat with them, and CQs saved there before are gone from it too. They are still under **On the band**, **Live** and **History**.
 - A station that calls again after a pause is listed once under **On the band** and on the waterfall, not once for each call.
 

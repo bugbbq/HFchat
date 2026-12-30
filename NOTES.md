@@ -109,7 +109,7 @@ Every transmission has a stop control and a time limit. Test receive first, then
 
 ## Next
 1. First JTTY contact on the air. FSQ with a real FSQCALL station.
-2. A Windows installer. RSID, which names a mode at the start of a transmission. PSKReporter spots, off unless turned on.
+2. A Windows installer. RSID, which names a mode at the start of a transmission.
 - 0.14.0: RSID, DominoEX labels, a walkthrough for new users (`ui/src/Welcome.jsx`; it opens by itself only where no settings exist yet) and a check
   for new versions (`ui/src/updates.jsx`).
 - 0.15.0, from the operator and friends: `ui/src/framing.js` finds the callsigns and signs around a message; only what is shown changes, saved text stays whole.
@@ -123,3 +123,6 @@ Every transmission has a stop control and a time limit. Test receive first, then
   kept in `drives` under both "20m PSK31" and "20m". `tail` in the settings is "k" or "btu".
 - 0.18.0: `ui/src/report.js` estimates the RST: 6 dB for each S-unit, 0 dB in 2500 Hz being S5 to S6. Messages are saved without marks when no letter in them was doubtful; `doubtful` now counts those as clear.
 - 0.18.1: a chat hides `aside` messages that are CQs (`callingCq`); they stay in the database. The scanner forgets a signal after 90 s of silence but the list keeps it up to 600 s, so a returning station came as a new signal: `latestOnly` drops the stopped ones.
+- 0.19.0 (0.18.1 was never released on its own): `app/spots.js` asks PSK Reporter. Its page only suggests five minutes between updates, but on 2026-12-30 it refused a ninth question with "the limit is 3" in 5 minutes for each internet address, with 429 and `retry-after`. It takes one
+  mode per question, so `choose` gives turns by how busy a mode is. `ui/src/spotting.js` makes spots of reports; `states.json` (US states by 5' by 2.5' cells) comes from the Census Bureau's borders in `us-atlas`. After Tune, `settle` in `ui/src/receiver.js` moves to the signal the
+  scanner finds there. `ui/src/suggest.js` suggests words from `words.json` (SCOWL sizes 10 to 35); only what is shown changes. Try the app with made-up spots in `localStorage.spots`, so as not to use up the three questions. Its live feed over MQTT would give all modes at once.

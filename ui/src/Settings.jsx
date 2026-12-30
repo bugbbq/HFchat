@@ -8,6 +8,7 @@ import { TxButton } from './TxButton.jsx';
 import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
 import { refresh, tidy } from './messages.js';
+import { EVERY } from './spots.js';
 import { fail, good } from './notes.jsx';
 import { PRACTICE, listen, rx } from './receiver.js';
 import { LOOKS, ask, settings, useStore } from './store.js';
@@ -56,9 +57,12 @@ function General() {
     <Select label="Color scheme" data={Object.entries(LOOKS).map(([value, label]) => ({ value, label }))} value={s.look} allowDeselect={false} onChange={look => settings.set({ look })} />
     <Checkbox className="pixels" label="8-bit mode" checked={s.retro} onChange={e => { settings.set({ retro: e.currentTarget.checked }); e.currentTarget.checked ? jingle({ ...s, sending: tx.get().phase !== 'idle' }) : hush(); }} />
     <Checkbox label="Show callsigns and sign-offs in messages" description="Such as “W4XAB de K7XDE” and the k or sk at the end. They are always sent, whether you see them here or not." checked={s.signs} onChange={e => settings.set({ signs: e.currentTarget.checked })} />
+    <Checkbox label="Suggest words where letters are doubtful" description="Only when a single word fits the letters that were clear. Suggested words look different, and pointing at one shows what was received. Callsigns, numbers and names are left alone." checked={s.suggest} onChange={e => settings.set({ suggest: e.currentTarget.checked })} />
     <Tidy /><Divider />
     <Switch label="Tell me about new versions" description="When HFchat starts, it asks GitHub for the latest version number. Nothing about you is sent." checked={s.updates} onChange={e => settings.set({ updates: e.currentTarget.checked })} />
-    <Switch label="Show band conditions" description="When you open the list of bands, HFchat gets them from hamqsl.com, at most once an hour. Nothing about you is sent." checked={s.conditions} onChange={e => settings.set({ conditions: e.currentTarget.checked })} /></Stack>;
+    <Switch label="Show band conditions" description="When you open the list of bands, HFchat gets them from hamqsl.com, at most once an hour. Nothing about you is sent." checked={s.conditions} onChange={e => settings.set({ conditions: e.currentTarget.checked })} />
+    <div><Switch label="Show spots" description="Stations other people have heard, from PSK Reporter. They show while you are listening, and your chats say who is on the air. PSK Reporter answers about three modes every five minutes, so HFchat asks about the busy ones most often. Nothing about you is sent." checked={s.spots} onChange={e => settings.set({ spots: e.currentTarget.checked })} />
+      {s.spots && <Group mt="xs" ml={50} gap="sm"><Text size="sm" id="spots-every">Refresh them</Text><Select size="sm" w={200} aria-labelledby="spots-every" data={EVERY.map(([v, label]) => ({ value: String(v), label }))} value={String(s.spotsEvery)} allowDeselect={false} onChange={v => settings.set({ spotsEvery: Number(v) })} /></Group>}</div></Stack>;
 }
 export function SoundSource() {
   const { inputs, source, note, warn } = useStore(rx, x => x);

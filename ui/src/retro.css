@@ -23,3 +23,5 @@
 [data-retro] .chats ul{padding-top:2px}
 [data-retro] .cond::before{border-radius:0}
 [data-retro] .band::before{border-radius:0}
+[data-retro] .spots .mantine-Select-input,[data-retro] .sorts>button{box-shadow:none;border:var(--line)}[data-retro] .count,[data-retro] .tally{border-radius:0}[data-retro] .spotted .go{font-size:8px}
+[data-retro] .spots[data-folded] h2{font-size:8px}[data-retro] .filter.active input{border-color:var(--mantine-primary-color-filled)}

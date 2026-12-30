@@ -19,6 +19,8 @@ import { report } from './report.js';
 import { respond } from './respond.js';
 import { ended, latest, loggedAs, sessions, when } from './sessions.js';
 import { settings, useStore } from './store.js';
+import { dictionary, suggest } from './suggest.js';
+import list from './words.json';
 import { tx } from './transmit.js';
 
 function MoveForm({ m }) {
@@ -28,7 +30,16 @@ function MoveForm({ m }) {
     <Button size="xs" type="submit" variant="default">Move to chat</Button>{!m.call && <Button size="xs" variant="subtle" color="gray" onClick={() => discard(m.id)}>Discard</Button>}</form>;
 }
 /** Received text, with the letters that may be wrong marked. */
-const Copy = ({ text, doubt }) => (doubt?.includes('?') ? runs(text, doubt).map((r, i) => (r.unsure ? <span key={i} className="unsure">{r.text}</span> : r.text)) : readable(text));
+let words = null;
+const Marked = ({ text, doubt }) => runs(text, doubt).map((r, i) => (r.unsure ? <span key={i} className="unsure">{r.text}</span> : r.text));
+function Copy({ text, doubt }) {
+  const on = useStore(settings, s => s.suggest); if (!doubt?.includes('?')) return readable(text);
+  const out = []; let from = 0;
+  for (const s of on ? suggest(text, doubt, words ??= dictionary(list)) : []) {
+    out.push(<Marked key={from} text={text.slice(from, s.at)} doubt={doubt.slice(from, s.at)} />, <Tooltip key={`s${s.at}`} label={`Received as “${readable(s.read)}”. Suggested by HFchat.`} position="top" openDelay={150}><span className="guess">{s.word}</span></Tooltip>); from = s.end;
+  }
+  return <>{out}<Marked text={text.slice(from)} doubt={doubt.slice(from)} /></>;
+}
 /** What someone said. The callsigns and sign-offs around it are left out, or shown faintly if the operator wants them. */
 function Words({ m, live }) {
   const signs = useStore(settings, s => s.signs), { text } = m, doubt = m.doubt?.length === text.length ? m.doubt : null, [from, to] = !m.call && !m.me ? [0, text.length] : framed(text, live), bit = (a, b) => <Copy text={text.slice(a, b)} doubt={doubt?.slice(a, b)} />;

@@ -15,7 +15,7 @@
 HFchat is for relaxed typed conversations on the air. It finds the stations on the band, names them, and turns what they send into chats. It works your radio too, so
 there's no second program to set up.
 
-[Signals](#it-knows-what-its-hearing) · [Chats](#conversations-not-transcripts) · [History](#one-callsign-one-history) · [Changing modes](#when-conditions-change) · [Logging](#log-it-once) · [Light and dark](#light-or-dark)
+[Signals](#it-knows-what-its-hearing) · [Spots](#see-who-else-is-on) · [Chats](#conversations-made-familiar) · [History](#one-callsign-one-history) · [Changing modes](#when-conditions-change) · [Logging](#log-it-once) · [Light and dark](#light-or-dark)
 
 ## It knows what it's hearing
 
@@ -27,12 +27,19 @@ HFchat watches the whole passband at once. It works out the mode of each signal,
 - **See who wants to talk.** **On the band** sorts stations into those calling you, those calling CQ, and those already in conversation.
 - **It reads RSID,** the short burst many programs send to announce their mode, so those signals are named right away.
 
+## See who else is on
+
+<img src="docs/spots.webp" width="860" alt="The Spots pane on the right of the listening view, listing stations with band, mode, state and minutes, and a Tune button">
+
+**Spots** lists stations that others have heard in the last 15 minutes, from [PSK Reporter](https://pskreporter.info), on every band. Filter by band or mode, then **Tune** to move your radio there.
+When someone you've chatted with is on the air, their chat says so.
+
 ## Conversations, made familiar
 
 <img src="docs/chat.webp" width="860" alt="A chat between AI4ZD and KR4FTN, with messages as bubbles on the left and right">
 
 Contacts look like the messaging apps you already use: their words on the left, yours on the right. Type and press Enter, and HFchat adds the
-callsigns on the air but keeps them out of the way on screen. You can keep typing while it sends. Letters that may have been misread are faded, so you know what to trust.
+callsigns on the air but keeps them out of the way on screen. You can keep typing while it sends. Letters that may have been misread are faded, so you know what to trust, and HFchat suggests a word when only one fits.
 
 ## One callsign, one history
 
@@ -76,7 +83,7 @@ Pick one, or let HFchat follow your computer.
 
 - **Help getting started.** A short walkthrough sets up your callsign, sound and radio, and shows you around. Skip it if you like.
 - **Radio control built in**, through [Hamlib](https://hamlib.github.io).
-- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for new versions and band conditions, which you can both turn off. It gets a new version only when you say so, and installs it for you.
+- **Yours alone.** Chats and log stay on your computer. HFchat goes online only to log the contacts you choose, and to look for new versions, band conditions and spots, which you can all turn off. It gets a new version only when you say so, and installs it for you.
 
 <sub>The signals, messages and log entries in the pictures are simulated. A few of the callsigns belong to friends of the project.</sub>
 

@@ -13,6 +13,7 @@ import { txProblem } from '../rig/bands.js';
 import { RadioServer } from './radio.js';
 import { Store } from './store.js';
 import { conditions } from './conditions.js';
+import { spotter } from './spots.js';
 import { RELEASES, Updater, check } from './update.js';
 import { Transmitter } from './transmit.js';
 import { Uploader, adifFile, cloudAddress, sendUdp } from './upload.js';
@@ -53,7 +54,7 @@ ipcMain.on('rig', (event, { host, port, radio } = {}) => {
 });
 
 // Logbook keys are kept encrypted by the computer's own password store. The page can set them but never read them back.
-const uploader = new Uploader(), SERVICES = ['qrz', 'wrl', 'cloudlog'], UDP = ['log4om', 'udp'], keyFile = () => path.join(app.getPath('userData'), 'keys.json');
+const spots = spotter(), uploader = new Uploader(), SERVICES = ['qrz', 'wrl', 'cloudlog'], UDP = ['log4om', 'udp'], keyFile = () => path.join(app.getPath('userData'), 'keys.json');
 const keys = () => { try { return JSON.parse(readFileSync(keyFile(), 'utf8')); } catch { return {}; } };
 const service = s => { if (!SERVICES.includes(s)) throw new Error('Unknown logbook'); return s; };
 const key = s => { const k = keys()[service(s)]; if (!k) throw new Error('No key is saved for that logbook'); try { return safeStorage.decryptString(Buffer.from(k, 'base64')); } catch { throw new Error("The saved key can't be read any more. Please enter it again."); } };
@@ -88,7 +89,7 @@ const ASK = {
   tune: (freq, mode) => { if (tx.busy) throw new Error('HFchat is sending'); if (!rig) throw new Error("The radio isn't connected"); return rig.tune(freq, mode); },
   log: c => store.log(c), contacts: () => store.contacts(), removeContact: id => store.removeContact(id), upload, exportLog, setKey, logbooks: () => uploader.logbooks(key('wrl')), stations: () => uploader.stations(key('cloudlog')),
   edit: what => { if (['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(what)) win?.webContents[what](); }, zoom: z => win?.webContents.setZoomFactor(Math.max(.7, Math.min(2, Number(z) || 1))),
-  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), conditions: () => conditions(), update: () => check(app.getVersion()), canUpdate: () => updater.at.why ?? null, getUpdate: () => updater.prepare(), updateState: () => updater.state, stopUpdate: () => updater.stop(), updateResult: () => updater.result(),
+  fullScreen: () => win?.setFullScreen(!win.isFullScreen()), quit: () => app.quit(), version: () => app.getVersion(), conditions: () => conditions(), spots: (fresh, want, before) => spots(fresh === true, Array.isArray(want) ? want : [], before), update: () => check(app.getVersion()), canUpdate: () => updater.at.why ?? null, getUpdate: () => updater.prepare(), updateState: () => updater.state, stopUpdate: () => updater.stop(), updateResult: () => updater.result(),
   applyUpdate: async () => { if (tx.busy) throw new Error('HFchat is sending. Wait until it has finished.'); const { relaunch } = await updater.apply(process.argv.slice(1)); if (relaunch) app.relaunch(); setTimeout(() => app.quit(), 100); }, download: () => shell.openExternal(RELEASES),
   qrz: call => { if (!/^[A-Z0-9]{3,12}$/.test(call)) throw new Error('That is not a callsign'); return shell.openExternal(`https://www.qrz.com/db/${call}`); },
   keys: () => Object.fromEntries(SERVICES.map(s => [s, !!keys()[s]])),

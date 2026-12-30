@@ -21,6 +21,7 @@ const TOUR = [
   { at: '.water', side: 'bottom', title: 'The waterfall', text: 'Every signal on the band shows up here, newest at the top. HFchat names the ones it recognizes. Click a name to read that station, or click any signal to tune to it.' },
   { at: '.heard', side: 'right', title: 'On the band', text: 'Everyone being heard right now: who is calling you, who is calling CQ, and who is talking. Listen in, or respond to start a chat.' },
   { at: '.chats', side: 'right', title: 'Chats', text: 'Your own conversations, one for each callsign, across all bands and modes. A blue number means someone wrote to you.' },
+  { at: '.spots', side: 'left', title: 'Spots', text: 'Stations other people have heard lately, also on other bands. Point at one and choose Tune to move your radio there. That never transmits.' },
   { at: '.thread', side: 'top', title: 'Messages', text: 'What you hear appears here as it arrives. Once you respond to someone, you write at the bottom, like in any messaging app.' },
   { at: '.menubar', side: 'bottom', title: 'When you want to send', text: "HFchat can't transmit until you turn that on in Setup > Transmit. Try it with a dummy load and low power first. There's always a Stop button while you send." },
 ];

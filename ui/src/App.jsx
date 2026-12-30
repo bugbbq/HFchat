@@ -9,6 +9,7 @@ import { MenuBar } from './MenuBar.jsx';
 import { Receiver } from './Receiver.jsx';
 import { Settings } from './Settings.jsx';
 import { Sidebar } from './Sidebar.jsx';
+import { Spots } from './Spots.jsx';
 import { Thread } from './Thread.jsx';
 import { MacroEditor } from './Tools.jsx';
 import { BANDS, callingHz, hasSpot, mhz } from './modes.js';
@@ -45,7 +46,7 @@ export function BandMenu() {
 function About({ opened, close }) {
   const [v, set] = useState(''); useEffect(() => { ask('version').then(set); }, []);
   return <Dialog opened={opened} onClose={close} title="About HFchat"><Text size="sm">Version {v}</Text><Text size="sm" mt="xs">Created by <b>AI4ZD</b></Text><Text size="sm" mt="sm">Casual chat for amateur radio digital modes. It is free software under the GNU GPL, version 3 or later, and comes with no warranty. It includes modem code from fldigi, by Dave Freese W1HKJ, Pawel Jalocha SP9VRC and others, and Hamlib for the radio.</Text>
-    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose, and to look for and get new versions and band conditions if you let it.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
+    <Text size="sm" mt="sm">Your chats and log stay on this computer. HFchat goes online only to log the contacts you choose, and to look for and get new versions, band conditions and spots if you let it. Spots come from PSK Reporter, pskreporter.info.</Text><Group justify="flex-end" mt="lg"><Button onClick={close}>Close</Button></Group></Dialog>;
 }
 export function App() {
   const [panel, show] = useState(() => (settings.get().welcomed ? null : 'welcome')), call = useStore(settings, s => s.call), close = () => show(null), tab = ['log', 'about', 'welcome'].includes(panel) ? null : panel, first = panel === 'welcome';
@@ -58,7 +59,7 @@ export function App() {
           <Button size="xs" variant={call ? 'default' : 'filled'} leftSection={<IconUser size={16} stroke={1.5} />} onClick={() => show('station')}>{call || 'Set your callsign'}</Button></Group>
       </div>
       <Receiver openSettings={() => show('radio')} />
-      <main><Sidebar /><Thread openSettings={show} /></main>
+      <main><Sidebar /><Thread openSettings={show} /><Spots /></main>
       <OnAir /><ChatDialogs /><MacroEditor /><Settings tab={tab} close={close} /><Logbook opened={panel === 'log'} close={close} openSettings={() => show('logging')} /><About opened={panel === 'about'} close={close} /><Welcome opened={first} close={close} />
     </div>);
 }

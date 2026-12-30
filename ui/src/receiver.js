@@ -2,6 +2,7 @@
 import { activity, piece, latestOnly } from './calls.js';
 import * as messages from './messages.js';
 import { MODES, callingHz, engineName, modeName } from './modes.js';
+import { aimAt, familyOf } from './spotting.js';
 import { ask, createStore, settings } from './store.js';
 
 const RATE = 48000, FFT = 16384, HZ = RATE / FFT;
@@ -49,7 +50,7 @@ const publish = () => {
     const p = s.kind === 'me' ? null : messages.partnerAt(s); return p && s.kind !== 'cq' && messages.isPartner(s.call, p) ? { ...s, call: p, kind: 'with', other: null } : s;
   }).filter(s => { const keep = Date.now() - s.last <= (KEEP[s.kind] ?? 90) * 1000; if (!keep) signals.delete(s.id); return keep && s.hz + MODES[s.mode].width / 2 < TOP; });    // the radio passes nothing above that
   const now = latestOnly(list); for (const s of list) if (!now.includes(s)) signals.delete(s.id);
-  rx.set({ signals: now.sort((a, b) => a.hz - b.hz) });
+  rx.set({ signals: now.sort((a, b) => a.hz - b.hz) }); settle(now);
 };
 setInterval(publish, 5000);
 function rescan() { run++; signals = new Map(); scanner.postMessage({ restart: run }); publish(); }
@@ -208,6 +209,20 @@ export async function goTo(mode, band) {
   rx.set({ tuning: true });
   const from = rx.get().rig.freq;
   try { await ask('tune', freq, 'PKTUSB'); select(mode, 1500); if (Math.abs(freq - from) < 20000) messages.follow({ mode, hz: 1500, freq }); } finally { rx.set({ tuning: false }); }
+}
+
+// A spot is a few hertz off, and may not say which size of a mode it was. Once the scanner finds the signal, the decoder goes to it.
+let aim = null;
+function settle(list) {
+  if (!aim) return; const { mode, hz } = settings.get(); if (Date.now() > aim.until || mode !== aim.mode || hz !== aim.hz) { aim = null; return; }
+  const off = s => Math.abs(s.hz - aim.hz), s = list.filter(s => s.on && (s.call === aim.base ? off(s) < 200 : familyOf(s.mode) === aim.family && off(s) < 60)).sort((a, b) => (b.call === aim.base) - (a.call === aim.base) || off(a) - off(b))[0]; if (!s) return;
+  aim = null; if (s.mode !== mode || off(s) > 3) select(s.mode, s.hz);
+}
+/** Moves the radio to a station that others have spotted, and listens there. */
+export async function goToSpot(spot) {
+  const { rig } = rx.get(), { dial, hz } = aimAt(spot, rig); if (rig.status !== 'connected') throw new Error("The radio isn't connected");
+  if (dial !== rig.freq) { rx.set({ tuning: true }); try { await ask('tune', dial, 'PKTUSB'); } finally { rx.set({ tuning: false }); } }
+  select(spot.mode, hz); aim = { mode: spot.mode, hz: settings.get().hz, base: spot.base, family: spot.family, until: Date.now() + 120000 };
 }
 
 /** Goes back to where an earlier message was: its frequency, if the radio is connected, and its mode. */

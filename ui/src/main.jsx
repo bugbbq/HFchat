@@ -10,6 +10,7 @@ import { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.jsx';
 import { start } from './receiver.js';
+import { startSpots } from './spots.js';
 import { useLook, useRetro } from './store.js';
 import { retroTheme, theme, variables } from './theme.js';
 
@@ -18,4 +19,4 @@ function Root() {
   return <MantineProvider theme={retro ? retroTheme : theme} cssVariablesResolver={variables} forceColorScheme={look}><Notifications position="top-right" /><App /></MantineProvider>;
 }
 createRoot(document.getElementById('root')).render(<Root />);
-start();
+start(); startSpots();
