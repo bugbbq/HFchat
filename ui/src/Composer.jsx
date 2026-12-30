@@ -11,6 +11,7 @@ import { HEARD, carry, chat, open } from './messages.js';
 import { MODES, mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { backTo, pick, rx, select } from './receiver.js';
+import { report, reportHere } from './report.js';
 import { drafts } from './respond.js';
 import { details, sessions } from './sessions.js';
 import { ask, settings, useStore } from './store.js';
@@ -58,9 +59,11 @@ function heardAt(to, thread) {
   const { live } = chat.get(), last = !to ? rx.get().last : [...thread, ...(live?.call === to ? [live] : [])].filter(m => !m.me && Number.isFinite(m.snr) && m.t > Date.now() - 1800000).at(-1)?.snr;
   return Number.isFinite(last) ? String(last) : undefined;
 }
+/** The estimate for the report, from what was heard in the last half hour. */
+const rstOf = (to, thread) => { const { live, copy } = chat.get(); return to ? report([...thread.filter(m => m.id !== live?.id), ...(live?.call === to ? [live] : [])].filter(m => m.call === to && m.t > Date.now() - 1800000)) : reportHere(copy, rx.get().last); };
 function facts(to) {
   const s = settings.get(), { rig } = rx.get(), c = chat.get(), thread = to && c.view === to ? c.thread : [], all = details(thread), now = details(sessions(thread).at(-1)?.messages ?? []), past = c.contacts.find(x => x.call === to) ?? {};
-  return { CALL: to, NAME: all.name || past.name, QTH: past.qth, LOC: all.grid || past.grid, SNR: heardAt(to, thread), RST: now.rst_sent, MYRST: now.rst_rcvd, MYCALL: s.call, MYNAME: s.name, MYQTH: s.qth, MYLOC: s.grid, ANTENNA: s.antenna, MODE: s.mode, FREQ: rig.freq && mhz(rig.freq), BAND: rig.band, VER: `HFchat ${version}`, ...filled.get(to) };
+  return { CALL: to, NAME: all.name || past.name, QTH: past.qth, LOC: all.grid || past.grid, SNR: heardAt(to, thread), RST: now.rst_sent || rstOf(to, thread), MYRST: now.rst_rcvd, MYCALL: s.call, MYNAME: s.name, MYQTH: s.qth, MYLOC: s.grid, ANTENNA: s.antenna, MODE: s.mode, FREQ: rig.freq && mhz(rig.freq), BAND: rig.band, VER: `HFchat ${version}`, ...filled.get(to) };
 }
 /** Asks for whatever a macro needs that isn't known yet. */
 function Gaps({ want, close }) {

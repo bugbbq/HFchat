@@ -144,7 +144,8 @@ minute, and the squelch. Tick **Save per band and mode** to give every mode on e
 
 ## When copy is poor
 
-**Signal**, beside the mode, is the signal-to-noise ratio in dB, with the noise taken in 2500 Hz as in WSJT-X. The **SNR** macro sends it.
+**Signal**, beside the mode, is the signal-to-noise ratio in dB, with the noise taken in 2500 Hz as in WSJT-X. The **SNR** macro sends it. **RST** beside it is an estimate: readability from how many letters are clear, strength from the dB. The tone isn't
+measured, so it is always 9. The **Report** macro and the contact log use this estimate until you give a report of your own.
 
 Letters that may be wrong are faded, with a dotted line under them. The **squelch** sets how good a signal must be before its text shows:
 the mark on its meter is the highest of the last 15 seconds. Raise it to cut stray letters, lower it to dig for a weak station. It never hides that someone is sending. If much of what a station sends

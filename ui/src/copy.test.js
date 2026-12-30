@@ -21,7 +21,7 @@ test('runs of doubtful letters', () => {
 test('how poor the copy is', () => {
   const m = (n, bad, me = false) => ({ me, text: 'x'.repeat(n), doubt: '?'.repeat(bad) + '.'.repeat(n - bad) });
   assert.equal(doubtful([m(50, 25)]), null); assert.equal(doubtful([m(100, 20)]), .2); assert.equal(doubtful([m(100, 100), m(200, 0)]), 0, 'only the latest counts');
-  assert.equal(doubtful([m(100, 0), m(100, 100, true)]), 0, 'not what the operator sent'); assert.equal(doubtful([{ text: 'x'.repeat(99), doubt: null }]), null);
+  assert.equal(doubtful([m(100, 0), m(100, 100, true)]), 0, 'not what the operator sent'); assert.equal(doubtful([{ text: 'x'.repeat(99), doubt: null }]), 0, 'saved without marks: all of it was clear');
 });
 test('noise is told from short messages', () => {                        // the pieces are from a real contact
   const all = t => ({ text: t, doubt: '?'.repeat(t.length) }), sure = t => ({ text: t, doubt: '.'.repeat(t.length) });

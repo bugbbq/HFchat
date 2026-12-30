@@ -28,9 +28,9 @@ export function runs(text, doubt) {
 }
 const RECENT = 200, ENOUGH = 60;                               // letters
 /** What part of the last letters from a station is doubtful, 0 to 1; null if there is too little to say. */
-export function doubtful(messages) {
-  let marks = ''; for (const m of messages) if (!m.me && m.doubt?.length === m.text.length) for (let i = 0; i < m.text.length; i++) if (m.text[i].trim()) marks += m.doubt[i];
-  marks = marks.slice(-RECENT); return marks.length < ENOUGH ? null : (marks.split('?').length - 1) / marks.length;
+export function doubtful(messages, enough = ENOUGH) {
+  let marks = ''; for (const m of messages) if (!m.me) for (let i = 0; i < m.text.length; i++) if (m.text[i].trim()) marks += m.doubt?.length === m.text.length ? m.doubt[i] : '.';   // saved without marks: nothing in it was doubtful
+  marks = marks.slice(-RECENT); return marks.length < enough ? null : (marks.split('?').length - 1) / marks.length;
 }
 /** Is this only noise the decoder made letters of: a bit or two, or a short piece that is nearly all doubtful? */
 export function noise({ text, doubt }) {

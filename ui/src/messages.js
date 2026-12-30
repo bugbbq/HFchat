@@ -5,7 +5,7 @@ import { MODES } from './modes.js';
 import { ask, createStore, settings } from './store.js';
 
 export const HEARD = '*', ALL = '#';                          // listening in on the tuned signal, and everything heard
-export const chat = createStore({ view: HEARD, chats: [], thread: [], heard: [], contacts: [], practice: [], live: null, active: false, words: '', hits: null, problem: '' });
+export const chat = createStore({ view: HEARD, chats: [], thread: [], heard: [], contacts: [], practice: [], live: null, copy: null, active: false, words: '', hits: null, problem: '' });
 let where = () => ({ freq: null, band: null, practice: false });
 export const setWhere = fn => { where = fn; };
 
@@ -102,6 +102,7 @@ export function received(text, nowActive, marks, heard) {
   lastText = now;
   live ??= { id: crypto.randomUUID(), t: Date.now(), text: '', doubt: '', snr: null, sum: 0, n: 0, call: null, me: false, guess: null, mode, hz, ...where() };
   live.text += text; live.doubt += doubt; if (heard?.n) { live.sum += heard.sum; live.n += heard.n; live.snr = Math.round(10 * Math.log10(live.sum / live.n)); } sort(live, false); show();
+  if (!live.noise) chat.set({ copy: { text: live.text, doubt: live.doubt } });                    // for the report; stays until the operator tunes elsewhere
   saveTimer ||= setTimeout(async () => { saveTimer = 0; if (live) { await store(live); refresh(); } }, 1500);
 }
 /** Saves something the operator sent. */
@@ -123,7 +124,7 @@ export function retune(to) {
     const m = live; live = null; clearTimeout(saveTimer); saveTimer = 0;
     if (!m.practice) ask('remove', m.id).then(refresh);
   } else finish();
-  active = false; show();
+  active = false; chat.set({ copy: null }); show();
   const e = ends.find(e => near(e, to));
   return e ? Math.min(30, (performance.now() - e.at) / 1000) : 30;
 }

@@ -1,5 +1,13 @@
 # What's new
 
+## 0.18.0
+
+- **RST** beside the signal's dB, such as "about 579", for the tuned signal, each chat and each message. It is an estimate: readability from how many letters are clear, strength from the dB. HFchat
+  doesn't measure the tone, so that is always 9.
+- The **Report** macro and the contact log start with this estimate. A report you gave yourself comes first, and you can change it before you save the contact.
+- The offer to change to a sturdier mode now counts clear messages too, so it no longer comes too early.
+- The band names in the contact log line up with the rest.
+
 ## 0.17.0
 
 - A finished chat no longer hops up and down when the radio picks up a bit of noise.

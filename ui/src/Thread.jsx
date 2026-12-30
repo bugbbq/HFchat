@@ -15,6 +15,7 @@ import { ALL, HEARD, chat, clearUnsorted, discard, move, open, spot } from './me
 import { mhz } from './modes.js';
 import { fail } from './notes.jsx';
 import { rx } from './receiver.js';
+import { report } from './report.js';
 import { respond } from './respond.js';
 import { ended, latest, loggedAs, sessions, when } from './sessions.js';
 import { settings, useStore } from './store.js';
@@ -43,7 +44,7 @@ function Bubble({ m, live, heard, sort, side, other }) {
       {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}{dest && dest !== m.call && dest !== mine && <Text span inherit fw={400} c="dimmed"> to {dest}</Text>}</Text>}
         {other && <Text size="sm" c="dimmed">Overheard, to {other}</Text>}
         {hail && <Badge size="sm" tt="none">Calling you</Badge>}{m.practice && <Text size="xs" c="dimmed">Practice, not saved</Text>}</div>}
-      <div className="line"><Tooltip label={`${when(m.t).time}${m.snr === null || m.snr === undefined ? '' : `, ${m.snr} dB SNR`}${m.doubt?.includes('?') ? '. Faded, dotted letters may be wrong.' : ''}`} position={m.me ? 'left' : 'right'} openDelay={300}><p><Words m={m} live={live} /></p></Tooltip>
+      <div className="line"><Tooltip label={`${when(m.t).time}${m.snr === null || m.snr === undefined ? '' : `, ${m.snr} dB SNR${report([m]) ? `, RST about ${report([m])}` : ''}`}${m.doubt?.includes('?') ? '. Faded, dotted letters may be wrong.' : ''}`} position={m.me ? 'left' : 'right'} openDelay={300}><p><Words m={m} live={live} /></p></Tooltip>
         {!heard && !live && !moving && <ActionIcon className="act" variant="subtle" color="gray" aria-label="Move to another chat" title="Move to another chat" onClick={() => setMoving(true)}><IconArrowForwardUp size={17} /></ActionIcon>}</div>
       {(moving || (sort && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
     </div>);
@@ -86,9 +87,9 @@ export function Thread({ openSettings }) {
   useLayoutEffect(bottom);
   const loose = all && saved.some(m => !chats.some(c => c.call === m.call)), bar = tap && recent.length > 0 && !busy && !writing;
   const [, tick] = useState(0); useEffect(() => { const t = setInterval(() => tick(n => n + 1), 20000); return () => clearInterval(t); }, []);
-  const self = chats.find(c => c.call === view), strength = all || tap ? null : [...shown].reverse().find(m => !m.me && m.snr !== null && m.snr !== undefined)?.snr ?? null;
+  const self = chats.find(c => c.call === view), strength = all || tap ? null : [...shown].reverse().find(m => !m.me && m.snr !== null && m.snr !== undefined)?.snr ?? null, rst = strength === null ? null : report(groups.at(-1).messages.filter(m => m.call === view));
   const title = all ? 'History' : tap ? (recent.length ? `Listening to ${recent.join(' and ')}` : 'Listening') : view;
-  const about = all ? 'Everything HFchat has read on the signals you picked, newest last' : tap ? `${mode} at ${hz} Hz${active ? '' : ', no signal right now'}` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes${strength === null ? '' : `. Last heard at ${strength} dB SNR`}`;
+  const about = all ? 'Everything HFchat has read on the signals you picked, newest last' : tap ? `${mode} at ${hz} Hz${active ? '' : ', no signal right now'}` : `${groups.filter(g => g.messages.some(m => m.call === view)).length || 'No'} saved ${groups.length === 1 ? 'session' : 'sessions'}, all bands and modes${strength === null ? '' : `. Last heard at ${strength} dB SNR${rst ? `, RST about ${rst}` : ''}`}`;
   return (
     <section className="thread" data-listening={tap || undefined} aria-labelledby="title">
       <ChatContext call={all || tap ? null : view} fav={self?.fav}><header><Group gap="sm" wrap="nowrap">{(tap || all) && <IconEar size={24} stroke={1.5} aria-hidden />}<div><Group gap="xs" wrap="nowrap"><Title order={2} size="h4" id="title">{self?.emoji && <span className="emoji">{self.emoji}</span>}{title}</Title>{!all && !tap && <QrzButton call={view} />}</Group><Text size="sm" c="dimmed">{about}</Text></div></Group>

@@ -30,7 +30,7 @@ export function when(t, now = Date.now()) {
 /** What the messages themselves say about the contact. Only a starting point: the operator checks it before saving. */
 export function details(messages) {
   const theirs = messages.filter(m => !m.me).map(m => m.text).join(' '), mine = messages.filter(m => m.me).map(m => m.text).join(' ');
-  const rst = s => s.match(/\b(?:RST|RSQ|UR|YOUR|YOU ARE|REPORT)\b[\s:,=]*(?:RST|RSQ|IS|ARE)?[\s:,=]*([1-5][1-9N][1-9N])\b/i)?.[1].toUpperCase().replaceAll('N', '9') ?? '';
+  const rst = s => s.match(/\b(?:RST|RSQ|UR|YOUR|YOU ARE|YOU['’]RE|REPORT)\b[\s:,=]*(?:RST|RSQ|IS|ARE)?[\s:,=]*([1-5][1-9N][1-9N])\b/i)?.[1].toUpperCase().replaceAll('N', '9') ?? '';
   const name = theirs.match(/\b(?:my name is|name is|name hr is|name hr|name:|name|op is|op:)\s+([A-Za-z][a-z]{1,14}|[A-Z]{2,15})\b/i)?.[1] ?? '';
   const grid = theirs.match(/\b(?:grid|loc|locator|qra)\b[\s:]*(?:is|sq|square)?[\s:]*([A-R]{2}\d{2}(?:[A-X]{2})?)\b/i)?.[1].toUpperCase() ?? '';
   // Many give the signal-to-noise ratio instead, such as "-8 dB".
