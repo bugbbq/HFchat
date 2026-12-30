@@ -69,3 +69,5 @@ nav{overflow-y:auto}
 /* The tour dims everything but the part it talks about. */
 .shade{position:fixed;inset:0;z-index:300}.spot{position:fixed;z-index:301;pointer-events:none;border-radius:var(--mantine-radius-sm);outline:2px solid var(--mantine-primary-color-filled);outline-offset:-2px;box-shadow:0 0 0 200vmax rgb(0 0 0/.55)}
 .cond{min-width:52px;display:inline-flex;align-items:center;gap:6px;font-size:var(--mantine-font-size-sm)}.cond::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--mantine-color-green-6)}.cond[data-is=""]::before{display:none}.cond[data-is=Fair]::before{background:var(--mantine-color-yellow-5)}.cond[data-is=Poor]::before{background:var(--mantine-color-red-6)}
+.band{display:inline-flex;align-items:center;gap:6px;font-size:var(--mantine-font-size-xs);font-weight:700;line-height:1.25}.band::before{content:"";width:4px;height:14px;border-radius:2px;background:var(--band)}
+.band[data-large]{gap:10px;min-width:72px;font-size:18px}.band[data-large]::before{width:6px;height:22px}

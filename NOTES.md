@@ -119,3 +119,5 @@ Every transmission has a stop control and a time limit. Test receive first, then
   Licenses: `THIRD-PARTY.md`, with the rules for code by others.
 - 0.16.0: `app/conditions.js` reads hamqsl.com's `solarxml.php`, only when the band list opens and at most hourly, as its owner asks. `ui/src/sun.js` tells day from night. "Go back there" is
   `backTo` in `ui/src/receiver.js`. Mantine stops a right click from reaching other open menus, hence `shown` in `ui/src/ChatMenu.jsx`. The 8-bit tune starts with .8 s of hiss too soft to hear, to wake the speakers.
+- 0.17.0: noise no longer takes the end of a finished chat away (`signedOff` in `ui/src/Thread.jsx`). `latest` in `ui/src/sessions.js` leaves out what was long over when the operator tuned there. Levels are
+  kept in `drives` under both "20m PSK31" and "20m". `tail` in the settings is "k" or "btu".

@@ -22,3 +22,4 @@
 [data-retro] .modes .mantine-Menu-item:is(:hover,:focus,[data-hovered],[aria-expanded=true]) p{color:var(--mantine-color-text)}
 [data-retro] .chats ul{padding-top:2px}
 [data-retro] .cond::before{border-radius:0}
+[data-retro] .band::before{border-radius:0}

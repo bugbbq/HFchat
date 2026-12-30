@@ -1,5 +1,14 @@
 # What's new
 
+## 0.17.0
+
+- A finished chat no longer hops up and down when the radio picks up a bit of noise.
+- **QRZ**: look up a station from its right-click or **More** menu, or with the button next to its callsign at the top of the chat. The page opens in your browser.
+- **K or BTU**: choose how your messages end, under **Macros and controls**. Macros that end in one of them change along, except CQ and QRZ?.
+- **Save per band and mode**: the sound level is now kept for each mode on each band. Until a mode has a level of its own, you get the last one you used on that band.
+- **The list of bands** is narrower, with larger names, a stripe from light to dark blue, and the conditions on the right.
+- When you tune to a spot that has been quiet for 10 minutes, its old text stays out of the listening view. You still find it under **History**.
+
 ## 0.16.0
 
 - **Band conditions** in the list of bands: good, fair or poor, for day or night where you are. They come from N0NBH at hamqsl.com, for 80 to 10 meters. HFchat gets them when you open the list,
