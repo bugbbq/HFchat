@@ -7,8 +7,8 @@
 - PSK Reporter answers three questions every five minutes, each about one mode. HFchat asks about PSK31, JTTY, RTTY and Olivia most often, and about the mode you filter by first.
 - **On the air** in your chats: a line says when a station you know is heard here, or was spotted elsewhere in the last 10 minutes.
 - Turn spots off, or refresh them less often, under **Setup > Look and chats**.
-- **Suggested words**: where a few letters are doubtful and only one common word fits, HFchat shows that word, underlined and in italics. Point at it to see what was received. Callsigns, numbers and names are left alone, and your saved messages keep
-  what was received. You can turn it off under **Setup > Look and chats**.
+- **Missing and unclear letters** are filled in when only one word fits what came through: "ton_gh_" shows as "tonight". The letters filled in stay faded and dotted, as unclear ones were before. Letters that came through clearly are never changed,
+  and HFchat doesn't guess plurals, callsigns, numbers, names or places. Your saved messages keep what was received. You can turn it off under **Setup > Look and chats**.
 - The RST no longer starts too low while the decoder is still finding a signal.
 - A station's CQs no longer show in your chat with them, and CQs saved there before are gone from it too. They are still under **On the band**, **Live** and **History**.
 - A station that calls again after a pause is listed once under **On the band** and on the waterfall, not once for each call.

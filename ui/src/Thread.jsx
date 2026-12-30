@@ -19,7 +19,7 @@ import { report } from './report.js';
 import { respond } from './respond.js';
 import { ended, latest, loggedAs, sessions, when } from './sessions.js';
 import { settings, useStore } from './store.js';
-import { dictionary, suggest } from './suggest.js';
+import { dictionary, fill } from './fill.js';
 import list from './words.json';
 import { tx } from './transmit.js';
 
@@ -33,12 +33,8 @@ function MoveForm({ m }) {
 let words = null;
 const Marked = ({ text, doubt }) => runs(text, doubt).map((r, i) => (r.unsure ? <span key={i} className="unsure">{r.text}</span> : r.text));
 function Copy({ text, doubt }) {
-  const on = useStore(settings, s => s.suggest); if (!doubt?.includes('?')) return readable(text);
-  const out = []; let from = 0;
-  for (const s of on ? suggest(text, doubt, words ??= dictionary(list)) : []) {
-    out.push(<Marked key={from} text={text.slice(from, s.at)} doubt={doubt.slice(from, s.at)} />, <Tooltip key={`s${s.at}`} label={`Received as “${readable(s.read)}”. Suggested by HFchat.`} position="top" openDelay={150}><span className="guess">{s.word}</span></Tooltip>); from = s.end;
-  }
-  return <>{out}<Marked text={text.slice(from)} doubt={doubt.slice(from)} /></>;
+  const on = useStore(settings, s => s.fill); if (!doubt?.includes('?')) return readable(text);
+  const [t, d] = on ? fill(text, doubt, words ??= dictionary(list)) : [text, doubt]; return <Marked text={t} doubt={d} />;
 }
 /** What someone said. The callsigns and sign-offs around it are left out, or shown faintly if the operator wants them. */
 function Words({ m, live }) {
@@ -55,7 +51,7 @@ function Bubble({ m, live, heard, sort, side, other }) {
       {(heard || !sorted || hail || other) && <div className="who">{(heard || !sorted) && <Text size="sm" fw={500}>{name}{dest && dest !== m.call && dest !== mine && <Text span inherit fw={400} c="dimmed"> to {dest}</Text>}</Text>}
         {other && <Text size="sm" c="dimmed">Overheard, to {other}</Text>}
         {hail && <Badge size="sm" tt="none">Calling you</Badge>}{m.practice && <Text size="xs" c="dimmed">Practice, not saved</Text>}</div>}
-      <div className="line"><Tooltip label={`${when(m.t).time}${m.snr === null || m.snr === undefined ? '' : `, ${m.snr} dB SNR${report([m]) ? `, RST about ${report([m])}` : ''}`}${m.doubt?.includes('?') ? '. Faded, dotted letters may be wrong.' : ''}`} position={m.me ? 'left' : 'right'} openDelay={300}><p><Words m={m} live={live} /></p></Tooltip>
+      <div className="line"><Tooltip label={`${when(m.t).time}${m.snr === null || m.snr === undefined ? '' : `, ${m.snr} dB SNR${report([m]) ? `, RST about ${report([m])}` : ''}`}${m.doubt?.includes('?') ? '. Faded, dotted letters were unclear and may be wrong.' : ''}`} position={m.me ? 'left' : 'right'} openDelay={300}><p><Words m={m} live={live} /></p></Tooltip>
         {!heard && !live && !moving && <ActionIcon className="act" variant="subtle" color="gray" aria-label="Move to another chat" title="Move to another chat" onClick={() => setMoving(true)}><IconArrowForwardUp size={17} /></ActionIcon>}</div>
       {(moving || (sort && !sorted && !live && !m.practice)) && <MoveForm m={m} />}
     </div>);

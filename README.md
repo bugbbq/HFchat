@@ -39,7 +39,7 @@ When someone you've chatted with is on the air, their chat says so.
 <img src="docs/chat.webp" width="860" alt="A chat between AI4ZD and KR4FTN, with messages as bubbles on the left and right">
 
 Contacts look like the messaging apps you already use: their words on the left, yours on the right. Type and press Enter, and HFchat adds the
-callsigns on the air but keeps them out of the way on screen. You can keep typing while it sends. Letters that may have been misread are faded, so you know what to trust, and HFchat suggests a word when only one fits.
+callsigns on the air but keeps them out of the way on screen. You can keep typing while it sends. Letters that may have been misread are faded, so you know what to trust, and missing ones are filled in when only one word fits.
 
 ## One callsign, one history
 

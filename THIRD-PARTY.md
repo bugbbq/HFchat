@@ -27,7 +27,7 @@ All of it is in `engine/vendor/fldigi/`, with the original notices. [SOURCE.md](
 
 ## Lists in the app
 
-- `ui/src/words.json`, the words HFchat may suggest, comes from [SCOWL](http://wordlist.aspell.net), through the package `wordlist-english`. Copyright 2000-2016 by Kevin Atkinson. Permission to use, copy, modify, distribute and sell these word lists, the
+- `ui/src/words.json`, the words HFchat fills letters in from, comes from [SCOWL](http://wordlist.aspell.net), through the package `wordlist-english`. Copyright 2000-2016 by Kevin Atkinson. Permission to use, copy, modify, distribute and sell these word lists, the
   associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice
   appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this array for any purpose. It is provided "as is" without express or implied warranty.
 - `ui/src/states.json`, which US state a grid square is in, was worked out from the U.S. Census Bureau's borders (public domain), through the package `us-atlas` by Michael Bostock (ISC).
