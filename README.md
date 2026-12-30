@@ -27,7 +27,7 @@ HFchat watches the whole passband at once. It works out the mode of each signal,
 - **See who wants to talk.** **On the band** sorts stations into those calling you, those calling CQ, and those already in conversation.
 - **It reads RSID,** the short burst many programs send to announce their mode, so those signals are named right away.
 
-## Conversations, not transcripts
+## Conversations, made familiar
 
 <img src="docs/chat.webp" width="860" alt="A chat between AI4ZD and KR4FTN, with messages as bubbles on the left and right">
 
