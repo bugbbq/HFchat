@@ -359,8 +359,9 @@ class DominoModem : public ToneModem {
 
 // FSQ and IFKP: 33 tones, one or two steps to a letter, small letters being the short ones. No error correction.
 class FsqModem : public ToneModem {
-  const Steps steps{33, 1}; const bool ifkp; std::vector<double> last; int before = 0; bool shaky = false;
+  const Steps steps{33, 1}; const bool ifkp; std::vector<double> last; int before = 0; bool shaky = false; double same = .5;
   void take(std::vector<double> e, double noise, double share) {
+    const auto top = [](const std::vector<double>& x) { return std::max_element(x.begin(), x.end()) - x.begin(); }; if (!last.empty()) same += ((top(e) == top(last)) - same) / 12;
     likely(e, noise, ear.signal); gate.unit(share, 1); if (last.empty()) { last = e; return; }
     std::vector<double> w = steps.weigh(last, e); last = std::move(e); int v = int(std::max_element(w.begin(), w.begin() + 32) - w.begin()); double second = -1e9; for (int i = 0; i < 32; i++) if (i != v) second = std::max(second, w[size_t(i)]);
     bool weak = w[size_t(v)] - second < 3;
@@ -368,6 +369,8 @@ class FsqModem : public ToneModem {
     before = v; shaky = weak;
   }
  public:
+  /** How often a tone comes twice in a row, 0 to 1. FSQ never sends that, but a receiver that is too fast hears it so. */
+  double repeats() const { return same; }
   FsqModem(double symbol, double step, bool ifkp_, double centre_) : ToneModem({symbol, step, 33}, centre_, 2, 8, 2, .2, .85), ifkp(ifkp_) { marks = false; ear.symbol = [this](const std::vector<double>& e, double noise, double share) { take(e, noise, share); }; }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
@@ -380,4 +383,27 @@ class FsqModem : public ToneModem {
     return sing(out, tones, centre);
   }
 #endif
+};
+
+/** FSQ at whatever speed it comes: a receiver for each, and the one that hears its own speed best is read. */
+class FsqAny : public Modem {
+  std::vector<std::unique_ptr<FsqModem>> all; size_t best = 2;
+ public:
+  explicit FsqAny(double centre) { for (int n : {6144, 4096, 3072, 2048}) all.push_back(std::make_unique<FsqModem>(n / 12000., 3 * 12000 / 4096., false, centre)); setSquelch(.4); }
+  std::string feed(const double* x, size_t n) override {
+    std::vector<std::string> said; for (auto& m : all) said.push_back(m->feed(x, n));
+    // The slowest comes first. A slower receiver takes over if this one hears tones twice, and a faster one if it hears them more clearly.
+    // Once a signal ends neither happens, so its last letters are still read at the right speed.
+    for (size_t i = 0; i < all.size(); i++) if (all[i]->steady() > .5 && (i < best ? all[i]->repeats() < all[best]->repeats() - .12 : all[i]->steady() > all[best]->steady() + .1 && all[i]->repeats() < all[best]->repeats() + .1)) best = i;
+    doubts = all[best]->doubts; return said[best];
+  }
+  std::string flush() override { std::string s; for (size_t i = 0; i < all.size(); i++) { std::string t = all[i]->flush(); if (i == best) { s = t; doubts = all[i]->doubts; } } return s; }
+  bool active() const override { return all[best]->active(); }
+  double steady() const override { return all[best]->steady(); }
+#ifndef RX_ONLY
+  std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override { return all[2]->modulate(text, starts); }
+#endif
+  double tuned() const override { return all[best]->tuned(); }
+  double sure() const override { return all[best]->sure(); }
+  void setSquelch(double x) override { for (auto& m : all) m->setSquelch(x); }
 };

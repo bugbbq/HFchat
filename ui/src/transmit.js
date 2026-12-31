@@ -4,6 +4,7 @@
 import * as messages from './messages.js';
 import { MODES, engineName } from './modes.js';
 import { PRACTICE, deafen, rx } from './receiver.js';
+import { WIDTH, announces } from './rsid.js';
 import { ask, createStore, settings } from './store.js';
 import { compose, signs } from './wording.js';
 import { txProblem } from '../../rig/bands.js';
@@ -24,7 +25,7 @@ function sender() {
 }
 const voice = sender(), ruler = sender();                                   // one for the message going out, one only for measuring others
 /** How long a message takes to send, in seconds; 0 if this mode can't be sent. */
-export const measure = async (mode, text) => (text ? (await ruler.ask({ mode: engineName(mode), hz: 1500, text, only: true })).seconds : 0);
+export const measure = async (mode, text) => (text ? (await ruler.ask({ mode: engineName(mode), hz: 1500, text, only: true, rsid: announces(settings.get().txid, mode, text) })).seconds : 0);
 
 export async function findOutputs() {
   const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && !['default', 'communications', ''].includes(d.deviceId)).map((d, i) => ({ id: d.deviceId, label: d.label || `Output ${i + 1}` }));
@@ -89,7 +90,7 @@ async function run(mode, hz, width, message, more) {
   me.stop = (why, bad) => { if (me.cut) return; me.cut = true; me.why = why; me.bad = bad; if (me.gain) me.gain.gain.setTargetAtTime(0, me.ctx.currentTime, .003); set({ phase: 'stopping' }); if (me.asked) ask('unkey', why).catch(() => {}); finished(); };
   set({ ...IDLE, phase: 'starting', problem: '', stuck: false, ...more }); let beat = 0, keyed = false;
   try {
-    const { sound, seconds, starts } = mode === 'Tune' ? tone(hz, Math.min(60, s.limit)) : await voice.ask({ mode: mode === 'Test' ? mode : engineName(mode), hz, text: me.text });
+    const { sound, seconds, starts } = mode === 'Tune' ? tone(hz, Math.min(60, s.limit)) : await voice.ask({ mode: mode === 'Test' ? mode : engineName(mode), hz, text: me.text, rsid: me.rsid });
     if (!sound) throw new Error(`HFchat can't send ${mode}`);
     if (mode !== 'Test' && mode !== 'Tune' && seconds > s.limit) throw new Error(`That would take ${clock(seconds)}, and your limit is ${clock(s.limit)}. Send it in shorter parts, or in a faster mode.`);
     Object.assign(me, { seconds, starts, total: sound.length });
@@ -154,7 +155,7 @@ rx.watch(() => bandDrive()); settings.watch(() => bandDrive()); bandDrive();
 export async function send(typed, to, chat, canned = false, from = 'send') {
   const { mode, hz, call: mine, tail } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare, tail }), first = words(typed); if (!first.text) return typed;
   try {
-    const r = await run(mode, hz, MODES[mode].width, { ...first, typed, compose: words }, { to, chat, typed, from, bare, canned: canned ? typed.length : 0 });
+    const rsid = announces(settings.get().txid, mode, first.text), r = await run(mode, hz, Math.max(MODES[mode].width, rsid ? WIDTH : 0), { ...first, rsid, typed, compose: words }, { to, chat, typed, from, bare, canned: canned ? typed.length : 0 });
     const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;
     if (n) await messages.sent({ t, text: r.done ? r.text : `${r.text.slice(0, n)}… (stopped)`, call: to, mode, hz });
     if (r.bad) set({ problem: `${r.why}. The message was cut short.` });

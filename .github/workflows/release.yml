@@ -111,10 +111,11 @@ jobs:
         run: |
           awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
+          name=$(sed -n 's/^\*\*\(The .* release\)\.\*\*.*/: \1/p' notes.md | head -1)     # "**The ... release.**" at the start of a version names it
           printf '\n' >> notes.md && sed -n '/^<!-- downloads -->/,$p' .github/downloads.md | tail -n +2 >> notes.md
           rm -rf out/picture-*
           # Hamlib's licenses ask for its source to be where the program is. Same file and hash as in app/hamlib.js.
           h=$(sed -n "s/^const VERSION = '\([^']*\)'.*/\1/p" app/hamlib.js); sum=$(sed -n "s/.*SOURCE = \[[^,]*, '\([0-9a-f]*\)'.*/\1/p" app/hamlib.js); mkdir out/source
           curl -fsSL --retry 3 -o "out/source/source-hamlib-$h.tar.gz" "https://github.com/Hamlib/Hamlib/releases/download/$h/hamlib-$h.tar.gz"
           echo "$sum  out/source/source-hamlib-$h.tar.gz" | sha256sum -c
-          gh release create "v$V" out/*/* --title "HFchat $V" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "v$V" out/*/* --title "HFchat $V$name" --notes-file notes.md --target "$GITHUB_SHA"

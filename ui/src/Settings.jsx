@@ -8,6 +8,7 @@ import { TxButton } from './TxButton.jsx';
 import { WrlLogbook, forgetLogbooks, loadLogbooks } from './WrlLogbook.jsx';
 import { baseCall } from './calls.js';
 import { refresh, tidy } from './messages.js';
+import { NEAR, RECEIVE, SEND } from './rsid.js';
 import { EVERY } from './spots.js';
 import { fail, good } from './notes.jsx';
 import { PRACTICE, listen, rx } from './receiver.js';
@@ -107,8 +108,17 @@ function Logging() {
     <Udp site="log4om" label="Log4OM" description="In Log4OM, open its connection settings and add an inbound UDP connection of the type ADIF_MESSAGE. Use the same port here." />
     <Udp site="udp" label="ADIF over UDP" description="For any other program that listens for logged contacts as ADIF text." /><Divider /><Text size="sm" c="dimmed">Every contact is saved on this computer first. HFchat goes online for your log only to check a key, list your logbooks and send the contacts you choose. Keys are stored encrypted. Programs reached over UDP don't answer, so check there that the contact arrived.</Text></Stack>;
 }
+const pairs = list => list.map(([value, label]) => ({ value: String(value), label })), STEPS = [1, 2, 5, 10, 25, 50].map(n => [n, `${n} Hz`]);
+function Signals() {
+  const s = useStore(settings, x => x);
+  return <Stack><div><Text fw={600} component="h3" m={0}>RSID</Text><Text size="sm" c="dimmed">A short burst of tones that tells the other station's program which mode a message is in.</Text></div>
+    <Select label="When a station sends one" description={`HFchat never switches while you are in a chat, writing or sending. Close means within ${NEAR} Hz.`} data={pairs(RECEIVE)} value={s.rxid} allowDeselect={false} onChange={rxid => settings.set({ rxid })} />
+    <Select label="Send one before my messages" description="Takes about 2 seconds, or 4 in a few modes. PSK31, RTTY, JTTY and FSQ go out without one, as is usual." data={pairs(SEND)} value={s.txid} allowDeselect={false} onChange={txid => settings.set({ txid })} />
+    <Divider /><div><Text fw={600} component="h3" m={0}>Tuning on the waterfall</Text><Text size="sm" c="dimmed">Scroll up or press the right arrow to go higher. Page Up and Page Down go ten times as far as the arrows.</Text></div>
+    <Group grow align="flex-start"><Select label="Mouse wheel" data={pairs([[0, 'Off'], ...STEPS])} value={String(s.wheel)} allowDeselect={false} onChange={v => settings.set({ wheel: Number(v) })} /><Select label="Arrow keys" data={pairs(STEPS)} value={String(s.keys)} allowDeselect={false} onChange={v => settings.set({ keys: Number(v) })} /></Group></Stack>;
+}
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);
-  return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg"><Tabs value={now} onChange={set} keepMounted={false}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab><Tabs.Tab value="general">Look and chats</Tabs.Tab></Tabs.List>
-    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel><Tabs.Panel value="general"><General /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
+  return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg"><Tabs value={now} onChange={set} keepMounted={false} styles={{ tab: { paddingInline: 10 } }}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="signals">Signals</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab><Tabs.Tab value="general">Look and chats</Tabs.Tab></Tabs.List>
+    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="signals"><Signals /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel><Tabs.Panel value="general"><General /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
 }

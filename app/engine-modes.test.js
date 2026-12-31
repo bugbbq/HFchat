@@ -50,3 +50,21 @@ for (const mode of ['PSK250', 'QPSK63', 'RTTY 45', 'THOR 22', 'THOR 50x1', 'MFSK
   assert.equal(late, 0); assert.ok(jump < .5, `a jump of ${jump} at a join`);
   const got = read(engineName(mode), 1500, sound).replace(/\s+/g, ' '); assert.ok(got.includes(want), got);
 });
+for (const speed of ['2', '3', '4.5', '6']) test(`FSQ ${speed} is read whatever speed is chosen`, () => {
+  const got = read(speed === '3' ? 'FSQ-6' : 'FSQ-3', 1500, make(`FSQ-${speed}`, 1500, 'CQ de N0CALL Hello there'), 25); assert.ok(got.includes('CQ de N0CALL Hello there'), got);
+});
+/** The signals the scanner names, given a transmission. */
+function scan(sound, on = 1) {
+  rx._scan_start(); rx._scan_rsid(on); const all = new Float64Array(8000 * 3 + Math.ceil(sound.length / 6)), told = [];
+  for (let i = 0; i < sound.length / 6; i++) all[8000 * 3 + i] = sound[i * 6]; let seed = 1; for (let i = 0; i < all.length; i++) { seed = seed * 16807 % 2147483647; all[i] += (seed / 2147483647 - .5) * .02; }
+  for (let i = 0; i + 1024 <= all.length; i += 1024) { rx.HEAPF64.set(all.subarray(i, i + 1024), rx._rx_buffer() >> 3); for (const l of rx.UTF8ToString(rx._scan_feed(1024)).split('\n')) { const [, mode, hz, , t] = l.split('\t'); if (t === '1') told.push([mode, Number(hz)]); } }
+  rx._scan_rsid(1); return told;
+}
+for (const mode of ['PSK31', 'THOR 11', 'Olivia 8/250', 'RTTY 45', 'THOR 25x4', 'IFKP 1', 'FSQ 3']) test(`${mode}: an RSID before the message`, () => {
+  const text = flat(mode, 'CQ de N0CALL'), plain = make(engineName(mode), 1300, text); tx._tx_rsid(1); const s = make(engineName(mode), 1300, text), first = tx.HEAP32[tx._tx_starts(0) >> 2]; tx._tx_rsid(0);
+  if (mode === 'FSQ 3') { assert.equal(s.length, plain.length); return; }                             // it has none
+  const more = (s.length - plain.length) / 48000; assert.ok(Math.abs(more - (mode === 'THOR 25x4' || mode === 'IFKP 1' ? 4.18 : 1.86)) < .02, `${more} s`); assert.ok(first >= more * 48000 - 1);
+  let top = 0; for (const v of s) top = Math.max(top, Math.abs(v)); assert.ok(top > .5 && top < .99, `peak ${top}`); assert.ok(outside(s.subarray(0, 48000 * 1.3), 1300, 200) < -25);
+  const told = scan(s.subarray(0, 48000 * 6)); assert.equal(told.length, 1); assert.equal(told[0][0], engineName(mode)); assert.ok(Math.abs(told[0][1] - 1300) < 4, `${told[0][1]} Hz`); assert.equal(scan(s.subarray(0, 48000 * 4), 0).length, 0);
+  assert.ok(read(engineName(mode), 1300, s, 8).includes(text));
+});

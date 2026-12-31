@@ -26,7 +26,7 @@ test('the scanner finds and names every station on a busy band', () => {
   engine._scan_start();
   for (let at = 44; at + 2048 <= wav.length; at += 2048) {
     for (let i = 0; i < 1024; i++) engine.HEAPF64[(engine._rx_buffer() >> 3) + i] = wav.readInt16LE(at + i * 2) / 32768;
-    for (const l of engine.UTF8ToString(engine._scan_feed(1024)).split('\n').filter(Boolean)) { const [id, mode, hz, , text] = l.split('\t'); found[id] = { mode, hz, text: (found[id]?.text ?? '') + text }; }
+    for (const l of engine.UTF8ToString(engine._scan_feed(1024)).split('\n').filter(Boolean)) { const [id, mode, hz, , , text] = l.split('\t'); found[id] = { mode, hz, text: (found[id]?.text ?? '') + text }; }
   }
   const got = Object.values(found).sort((a, b) => a.hz - b.hz);
   assert.deepEqual(got.map(s => s.mode), ['PSK31', 'JTTY', 'Olivia-8/250', 'PSK63', 'Contestia-8/250']);

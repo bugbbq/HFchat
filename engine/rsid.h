@@ -1,4 +1,4 @@
-// Reads RSID, the short burst of tones many programs send before a transmission to say which mode follows. HFchat's own code; the
+// Reads and sends RSID, the short burst of tones many programs send before a transmission to say which mode follows. HFchat's own code; the
 // signal is Patrick Lindecker's (F6CTE) and the numbers of the modes are those fldigi uses.
 #pragma once
 
@@ -14,6 +14,9 @@ inline std::array<uint8_t, kSymbols> tonesOf(int number) {
   return r;
 }
 
+constexpr double kMiddle = 7;                                                     // the signal that follows is in the middle, 7 tones above the lowest
+constexpr int kSecond = 620;                                                     // numbers from here on are in the second list
+
 struct Mode { int number; const char* name; };
 inline const std::vector<Mode>& modes() {
   static const std::vector<Mode> all = {{1, "PSK31"}, {2, "PSK63"}, {4, "PSK125"}, {126, "PSK250"}, {173, "PSK500"}, {110, "QPSK31"}, {3, "QPSK63"}, {5, "QPSK125"}, {127, "QPSK250"},
@@ -23,7 +26,9 @@ inline const std::vector<Mode>& modes() {
     {203, "Olivia-4/125"}, {75, "Olivia-4/250"}, {74, "Olivia-4/500"}, {163, "Olivia-8/125"}, {69, "Olivia-8/250"}, {72, "Olivia-8/500"}, {116, "Olivia-8/1000"},
     {70, "Olivia-16/500"}, {73, "Olivia-16/1000"}, {71, "Olivia-32/1000"}, {211, "Olivia-64/2000"},
     {60, "MFSK-8"}, {57, "MFSK-16"}, {147, "MFSK-32"}, {148, "MFSK-11"}, {152, "MFSK-22"}, {136, "THOR-4"}, {139, "THOR-5"}, {137, "THOR-8"}, {143, "THOR-11"}, {138, "THOR-16"}, {145, "THOR-22"},
-    {84, "DominoEX-4"}, {85, "DominoEX-5"}, {86, "DominoEX-8"}, {87, "DominoEX-11"}, {88, "DominoEX-16"}, {90, "DominoEX-22"}};
+    {84, "DominoEX-4"}, {85, "DominoEX-5"}, {86, "DominoEX-8"}, {87, "DominoEX-11"}, {88, "DominoEX-16"}, {90, "DominoEX-22"},
+    // The second list. A burst with the number 6 goes before these.
+    {620, "MFSK-64"}, {625, "MFSK-128"}, {687, "MFSK-31"}, {639, "THOR-25x4"}, {649, "THOR-50x1"}, {653, "THOR-50x2"}, {658, "THOR-100"}, {662, "DominoEX-44"}, {681, "DominoEX-88"}, {1171, "IFKP-1"}};
   return all;
 }
 
@@ -51,7 +56,7 @@ class Reader {
         int wrong = 0; for (int k = 0; k < kSymbols && wrong <= kAllowed; k++) wrong += seen[k] != codes[m][size_t(k)];
         if (wrong > kAllowed) continue;
         double score = 0; for (int k = 0; k < kSymbols; k++) if (seen[k] == codes[m][size_t(k)]) score += share[size_t((hops - kReach + k * kHops) % kReach) * size_t(starts) + size_t(s)];
-        const double hz = kFrom + (s + 7.5 * kFine) * kGrid; Best* b = nullptr; for (Best& o : open) if (std::fabs(o.hz - hz) < 40) b = &o;
+        const double hz = kFrom + (s + kMiddle * kFine) * kGrid; Best* b = nullptr; for (Best& o : open) if (std::fabs(o.hz - hz) < 40) b = &o;
         if (!b) { open.push_back({}); b = &open.back(); b->hop = hops; } if (score > b->score) { b->score = score; b->hz = hz; b->mode = int(m); }
       }
     }
@@ -67,11 +72,18 @@ class Reader {
   }
 };
 #ifndef RX_ONLY
-/** The burst itself, for the tests. */
+/** The burst itself. */
 inline std::vector<double> burst(int number, double centre) {
   std::vector<double> x; double phase = 0; auto t = tonesOf(number);
-  for (int k = 0; k < kSymbols; k++) for (long end = std::lround((k + 1) * kRate / kStep); long(x.size()) < end;) { x.push_back(std::cos(phase)); phase = std::fmod(phase + kTwoPi * (centre + (t[size_t(k)] - 7.5) * kStep) / kRate, kTwoPi); }
+  for (int k = 0; k < kSymbols; k++) for (long end = std::lround((k + 1) * kRate / kStep); long(x.size()) < end;) { x.push_back(std::cos(phase)); phase = std::fmod(phase + kTwoPi * (centre + (t[size_t(k)] - kMiddle) * kStep) / kRate, kTwoPi); }
   return x;
+}
+/** What goes before a message in this mode, as fldigi sends it: the burst and a short pause. Empty for modes without a number. */
+inline std::vector<double> before(const std::string& mode, double centre) {
+  int number = 0; for (const Mode& m : modes()) if (mode == m.name) number = m.number; if (!number) return {};
+  std::vector<double> x; const auto pause = [&](int symbols) { x.insert(x.end(), size_t(std::lround(symbols * kRate / kStep)), 0.0); };
+  const auto add = [&](int n) { auto b = burst(n, centre); for (size_t i = 0; i < 40; i++) { double w = .5 - .5 * std::cos(kTwoPi / 2 * double(i) / 40); b[i] *= w; b[b.size() - 1 - i] *= w; } x.insert(x.end(), b.begin(), b.end()); };
+  if (number >= kSecond) { add(6); pause(10); } add(number); pause(5); return x;
 }
 #endif
 }  // namespace rsid

@@ -4,7 +4,7 @@
 #include <map>
 
 /** One signal on the waterfall. `fresh` is text not yet collected. Mode "Gone": a wrong guess, to be taken off the waterfall. */
-struct Signal { int id; std::string mode; double hz; bool on; double last; std::string fresh; bool changed; double since; };
+struct Signal { int id; std::string mode; double hz; bool on; double last; std::string fresh; bool changed; double since; bool told = false; };   // told: an RSID has just named it
 
 class Scanner {
   static constexpr int kFft = 2048, kKeep = 160000, kBins = 768;       // 20 s of sound; up to 3000 Hz
@@ -212,14 +212,14 @@ class Scanner {
   /** A station has sent an RSID: it says which mode comes next, and where. */
   void announced(const rsid::Found& f) {
     const double half = width(f.mode) / 2;
-    for (auto& t : trials) if (t.sig && t.mode == f.mode && std::fabs(t.sig->hz - f.hz) < std::max(12.0, half / 2)) { t.heard = std::max(t.heard, now() - 15); return; }   // some send it again at the end
+    for (auto& t : trials) if (t.sig && t.mode == f.mode && std::fabs(t.sig->hz - f.hz) < std::max(12.0, half / 2)) { t.heard = std::max(t.heard, now() - 15); t.sig->told = t.sig->changed = true; return; }   // some send it again at the end
     // Whatever was being tried here was a guess. A label that came with the burst was a wrong one.
     trials.erase(std::remove_if(trials.begin(), trials.end(), [&](const Trial& t) {
       if (std::fabs((t.sig ? t.sig->hz : t.hz) - f.hz) > (kind(t.mode) == Narrow ? 100 : half + t.width / 2)) return false;
       if (!t.sig) return true; if (now() - t.sig->since > 4) return false;
       t.sig->mode = "Gone"; t.sig->on = false; t.sig->fresh.clear(); t.sig->changed = true; return true;
     }), trials.end());
-    Signal* s = claim(f.mode, f.hz); s->on = s->changed = true;
+    Signal* s = claim(f.mode, f.hz); s->on = s->changed = s->told = true;
     trials.push_back({f.mode, f.hz, width(f.mode), makeModem(f.mode, f.hz), now(), ++spots, s, now(), "", true});
   }
   void jttyText() {
@@ -233,13 +233,13 @@ class Scanner {
     band.tidy();
   }
  public:
-  std::vector<std::unique_ptr<Signal>> signals;
+  std::vector<std::unique_ptr<Signal>> signals; bool announcing = true;           // announcing: read RSIDs
   void feed(const double* x, size_t n) {
     for (size_t i = 0; i < n; i++) ring[(total + long(i)) % kKeep] = x[i];
     long before = total; total += long(n);
     band.feed(x, n); jttyText();
     for (auto& t : trials) { std::string s = t.rx->feed(x, n); if (t.sig) { if (!s.empty()) { t.sig->fresh += clean(s); t.sig->changed = true; } } else t.text += s; }
-    for (auto& f : announcements.feed(x, n)) announced(f);
+    for (auto& f : announcements.feed(x, n)) if (announcing) announced(f);
     if (total >= kFft && total / 1024 != before / 1024) look();
     if (total / 4000 != before / 4000) { judge(); if (now() > 1.5) propose(); }
   }

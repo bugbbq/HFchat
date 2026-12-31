@@ -8,11 +8,11 @@ static std::unique_ptr<Modem> modem;
 static std::unique_ptr<SnrMeter> meter; static double wide = 0;
 static std::string text;
 static double samples[4096];
-static std::unique_ptr<Scanner> scanner;
+static std::unique_ptr<Scanner> scanner; static bool announcing = true;
 extern "C" {
 int rx_open(const char* mode, double centre) {
   modem.reset();
-  try { modem = makeModem(mode, centre); } catch (const std::exception&) { return 0; }
+  try { if (std::string(mode).compare(0, 4, "FSQ-") == 0) modem = std::make_unique<FsqAny>(centre); else modem = makeModem(mode, centre); } catch (const std::exception&) { return 0; }
   std::string m = mode; wide = m == "JTTY" ? 160 : m.find("PSK") != std::string::npos ? span(m) * 1.4 : m[0] == 'R' ? 280 : span(m) * 1.12; meter = std::make_unique<SnrMeter>();
   return 1;
 }
@@ -23,15 +23,16 @@ void rx_squelch(double x) { if (modem) modem->setSquelch(std::clamp(x, 0.0, 1.0)
 double rx_snr() { return modem && meter ? meter->snr(modem->tuned(), wide) : -99; }        // dB in 2500 Hz
 double rx_steady() { return modem ? modem->steady() : 0; }
 int rx_active() { return modem && modem->active(); }    // is a signal being received?
-// The whole-band scanner. scan_feed returns a line for each signal that changed: id, mode, Hz, on the air now?, new text.
-void scan_start() { scanner = std::make_unique<Scanner>(); }
+// The whole-band scanner. scan_feed returns a line for each signal that changed: id, mode, Hz, on the air now?, just named by an RSID?, new text.
+void scan_start() { scanner = std::make_unique<Scanner>(); scanner->announcing = announcing; }
+void scan_rsid(int on) { announcing = on; if (scanner) scanner->announcing = on; }
 const char* scan_feed(int n) {
   text.clear();
   if (!scanner || n <= 0 || n > 4096) return "";
   scanner->feed(samples, n);
   for (auto& s : scanner->signals) if (s->changed) {
-    text += std::to_string(s->id) + '\t' + s->mode + '\t' + std::to_string(int(std::lround(s->hz))) + '\t' + (s->on ? '1' : '0') + '\t' + s->fresh + '\n';
-    s->fresh.clear(); s->changed = false;
+    text += std::to_string(s->id) + '\t' + s->mode + '\t' + std::to_string(int(std::lround(s->hz))) + '\t' + (s->on ? '1' : '0') + '\t' + (s->told ? '1' : '0') + '\t' + s->fresh + '\n';
+    s->fresh.clear(); s->changed = s->told = false;
   }
   return text.c_str();
 }

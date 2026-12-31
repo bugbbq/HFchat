@@ -38,7 +38,12 @@ function Shared() {
   return <form onSubmit={e => { e.preventDefault(); if (ok) { settings.set({ host: host.trim(), port }); connectRadio(); } }}><Stack gap="sm"><Group align="flex-end" gap="xs" wrap="nowrap"><TextInput flex={2} label="rigctld address" value={host} spellCheck={false} onChange={e => setHost(e.currentTarget.value)} /><TextInput flex={1} label="Port" inputMode="numeric" value={port} onChange={e => setPort(e.currentTarget.value.trim())} /><Button type="submit" variant="default" disabled={!ok}>Connect</Button></Group>
     <State /><Text size="xs" c="dimmed">For when you start rigctld yourself, or another program does.</Text></Stack></form>;
 }
+function Flrig() {
+  const s = useStore(settings, x => x), [host, setHost] = useState(s.flrig.host), [port, setPort] = useState(s.flrig.port), ok = /^\d{1,5}$/.test(port) && port > 0 && port < 65536 && /^[\w.-]+$/.test(host.trim());
+  return <form onSubmit={e => { e.preventDefault(); if (ok) { settings.set({ flrig: { host: host.trim(), port } }); connectRadio(); } }}><Stack gap="sm"><Group align="flex-end" gap="xs" wrap="nowrap"><TextInput flex={2} label="Flrig address" value={host} spellCheck={false} onChange={e => setHost(e.currentTarget.value)} /><TextInput flex={1} label="Port" inputMode="numeric" value={port} onChange={e => setPort(e.currentTarget.value.trim())} /><Button type="submit" variant="default" disabled={!ok}>Connect</Button></Group>
+    <State /><Text size="xs" c="dimmed">Start Flrig first, and set up your radio and its PTT there. 127.0.0.1 is this computer, and 12345 is Flrig's usual port.</Text></Stack></form>;
+}
 export function RadioSetup() {
   const by = useStore(settings, s => s.rigBy);
-  return <Stack gap="sm"><div><Text size="sm" fw={500} mb={4} id="by">Who connects to the radio?</Text><SegmentedControl fullWidth aria-labelledby="by" data={[{ value: 'hfchat', label: 'HFchat' }, { value: 'other', label: 'Another program' }]} value={by} onChange={rigBy => { settings.set({ rigBy }); connectRadio(); }} /></div>{by === 'hfchat' ? <Own /> : <Shared />}</Stack>;
+  return <Stack gap="sm"><div><Text size="sm" fw={500} mb={4} id="by">Who connects to the radio?</Text><SegmentedControl fullWidth aria-labelledby="by" data={[{ value: 'hfchat', label: 'HFchat' }, { value: 'flrig', label: 'Flrig' }, { value: 'other', label: 'Another program' }]} value={by} onChange={rigBy => { settings.set({ rigBy }); connectRadio(); }} /></div>{by === 'hfchat' ? <Own /> : by === 'flrig' ? <Flrig /> : <Shared />}</Stack>;
 }

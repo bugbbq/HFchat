@@ -41,7 +41,11 @@ scanner.addEventListener('message', ({ data }) => {
     signals.set(s.id, { id: s.id, mode: modeName(s.mode), hz: s.hz, on: s.on, text, ...said, call: piece(said.call, was) ? was : said.call, last: s.on || s.fresh ? Date.now() : old?.last ?? Date.now() });
   }
   publish();
+  for (const s of data.signals) if (s.told) heardRsid({ mode: modeName(s.mode), hz: s.hz });
 });
+let heardRsid = () => {};
+/** Calls back with { mode, hz } for each RSID heard. */
+export const onRsid = f => { heardRsid = f; };
 const KEEP = { you: 600, with: 600, cq: 180 }, TOP = 3100;                            // seconds a signal stays listed after it stops
 const publish = () => {
   if (deafSince) return;                                       // nothing can be heard while sending, so nothing has gone
@@ -56,6 +60,7 @@ setInterval(publish, 5000);
 function rescan() { run++; signals = new Map(); scanner.postMessage({ restart: run }); publish(); }
 
 function tune() {
+  clearTimeout(resting);
   const { mode, hz } = settings.get(); peaks = []; rx.set({ snr: null, last: null, peak: 0 });
   decoder.postMessage({ open: { id: ++session, mode: engineName(mode), hz, back: messages.retune({ mode, hz }) } });
 }
@@ -68,6 +73,9 @@ export function setSquelch(squelch) { settings.set({ squelch }); decoder.postMes
 let peaks = []; const HOLD = 15000;                            // the best signal of the last 15 seconds is marked on the squelch
 const clamp = hz => Math.round(Math.max(100, Math.min(2900, hz)));
 export function select(mode, hz) { settings.set({ mode, hz: clamp(hz) }); tune(); }
+/** Moves the tuned spot along. The decoder follows once it rests, as a wheel sends many small steps. */
+export function nudge(by) { settings.set({ hz: clamp(settings.get().hz + by) }); session++; clearTimeout(resting); resting = setTimeout(tune, 180); }
+let resting = 0;
 /** Tunes to a labelled signal: opens the chat if there is one with that station, or listens in. */
 export function pick(s) { select(s.mode, s.hz); messages.open(!rx.get().source.startsWith('practice:') && messages.chat.get().chats.some(c => c.call === s.call) ? s.call : messages.HEARD); }
 /** Tunes to a spot on the waterfall, in whichever mode is being used there. */
@@ -200,8 +208,9 @@ radio.onChange(rig => {
   const old = rx.get().rig; rx.set({ rig });
   if (rig.freq !== old.freq && old.freq !== null) { decoder.postMessage({ forget: true }); messages.finish(); messages.forget(); if (!PRACTICE[rx.get().source]) rescan(); }
 });
-/** Connects as chosen in Setup: through HFchat's own rigctld, or one that another program runs. */
-export function connectRadio() { const { host, port, rigBy, radio: r } = settings.get(); rigBy === 'hfchat' ? radio.run({ ...r, port: Number(r.port) }) : radio.connect(host, port); }
+const FLRIG = 4;                                               // Hamlib's number for it
+/** Connects as chosen in Setup: through HFchat's own rigctld, to the radio or to Flrig, or through one that another program runs. */
+export function connectRadio() { const { host, port, rigBy, radio: r, flrig: f } = settings.get(); rigBy === 'flrig' ? radio.run({ model: FLRIG, link: 'network', device: `${f.host}:${f.port}`, ptt: 'RIG', port: Number(r.port) }) : rigBy === 'hfchat' ? radio.run({ ...r, port: Number(r.port) }) : radio.connect(host, port); }
 messages.setWhere(() => { const p = !!PRACTICE[rx.get().source], { freq, band } = rx.get().rig; return { practice: p, freq: p ? null : freq, band: p ? null : band }; });
 /** Moves the radio to where people using this mode meet on this band. */
 export async function goTo(mode, band) {
@@ -231,9 +240,10 @@ export async function backTo({ freq, mode, hz }) {
   select(mode, hz || 1500);
 }
 
+let read = true; const reading = () => { const on = settings.get().rxid !== 'off'; if (on !== read) scanner.postMessage({ rsid: read = on }); };
 export async function start() {
   connectRadio(); messages.refresh();
   await Promise.all([...ready, findInputs()]);
-  setSquelch(settings.get().squelch); tune(); listen();
+  setSquelch(settings.get().squelch); tune(); listen(); settings.watch(reading); reading();
   navigator.mediaDevices.ondevicechange = async () => { const on = stream?.active; await findInputs(); const { source } = rx.get(); if (!on && source && !PRACTICE[source]) listen(source); };
 }

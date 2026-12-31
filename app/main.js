@@ -40,11 +40,11 @@ async function transmit({ hz, width, seconds, longest } = {}) {
   await tx.key({ host: rig.host, port: rig.port }, Number(seconds), Number(longest) || undefined);
 }
 // With HFchat's own rigctld, say what that is doing rather than that nothing answers.
-const tell = state => { if (state.status === 'connected') trouble = ''; if (own && state.status !== 'connected') state = { ...state, message: trouble || (state.status === 'no-radio' ? "The radio isn't answering. Check that it is on, and that the port and speed match its CAT settings." : 'Connecting to the radio') }; if (win && !win.isDestroyed()) win.webContents.send('rig', state); };
+const tell = state => { if (state.status === 'connected') trouble = ''; if (own && state.status !== 'connected') state = { ...state, message: trouble || (own.model === 4 ? "Waiting for Flrig. Check that it is running and shows your radio's frequency." : state.status === 'no-radio' ? "The radio isn't answering. Check that it is on, and that the port and speed match its CAT settings." : 'Connecting to the radio') }; if (win && !win.isDestroyed()) win.webContents.send('rig', state); };
 
 ipcMain.on('rig', (event, { host, port, radio } = {}) => {
   if (!ours(event.senderFrame?.url ?? '')) return;
-  tx.stop('The radio connection was changed'); rig?.removeAllListeners(); rig?.stop(); rig = null; own = !!radio; trouble = '';
+  tx.stop('The radio connection was changed'); rig?.removeAllListeners(); rig?.stop(); rig = null; own = radio || false; trouble = '';
   try {
     if (radio) { host = '127.0.0.1'; port = radio.port; server.start(radio).catch(e => { trouble = e.message; if (rig) tell(rig.state); }); } else server.stop();
     rig = new Rig({ host: String(host), port, retryMs: own ? 700 : 3000 });

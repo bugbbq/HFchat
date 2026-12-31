@@ -15,10 +15,12 @@ static void upsample(const std::vector<double>& in, size_t from) {      // from:
   }
 }
 // The transmission being made, and a longer one that may replace it.
-struct Made { std::string mode, text; double hz = 0, top = 0; std::vector<double> x; std::vector<int> starts; std::vector<jtty::Piece> pieces; };
-static Made now, next;
+struct Made { bool rsid = false; std::string mode, text; double hz = 0, top = 0; std::vector<double> x; std::vector<int> starts; std::vector<jtty::Piece> pieces; };
+static Made now, next; static bool announce = false;
+static void loudest(Made& m) { if (!m.top) { m.top = 1e-9; for (double v : m.x) m.top = std::max(m.top, std::fabs(v)); } }   // once, so it can't change while sending
+/** Puts the RSID before the message, as strong as the message's peaks. */
 static void shape(Made& m) {
-  if (!m.top) { m.top = 1e-9; for (double v : m.x) m.top = std::max(m.top, std::fabs(v)); }                 // once, so it can't change while sending
+  loudest(m); if (m.rsid) { auto b = rsid::before(m.mode, m.hz); for (double& v : b) v *= m.top; for (int& s : m.starts) s += int(b.size()); m.x.insert(m.x.begin(), b.begin(), b.end()); }
   size_t fade = std::min<size_t>(m.mode == "JTTY" ? 32 : 80, m.x.size() / 2);   // 10 ms, or JTTY's own 4 ms, so it starts and ends without a click
   for (double& v : m.x) v = std::max(-1.05, std::min(1.05, v / m.top));
   for (size_t i = 0; i < fade; i++) { double w = .5 - .5 * std::cos(kTwoPi / 2 * i / fade); m.x[i] *= w; m.x[m.x.size() - 1 - i] *= w; }
@@ -31,9 +33,11 @@ static void sing(Made& m) {
   m.starts.clear(); m.x = makeModem(m.mode, m.hz)->modulate(t, &m.starts); m.starts.resize(m.text.size());
 }
 extern "C" {
+/** Whether the next transmission made starts with an RSID. Modes that have none go out without. */
+void tx_rsid(int on) { announce = on; }
 /** Makes a whole transmission at 48000 samples a second, peak 0.9. Returns its length, or 0 if it can't be made. */
 int tx_make(const char* mode, double hz, const char* text) {
-  now = Made(); now.mode = mode; now.hz = hz; now.text = text; sound.clear();
+  now = Made(); now.rsid = announce; now.mode = mode; now.hz = hz; now.text = text; sound.clear();
   try {
     if (now.text.size() > 4000) return 0;
     bool test = now.mode == "Test"; if (test) now.mode = "PSK31";
@@ -54,7 +58,7 @@ int tx_make(const char* mode, double hz, const char* text) {
  */
 int tx_change(const char* text, int from) {
   if (now.x.empty() || from < 0 || size_t(from) >= now.x.size() * kUp) return 0;
-  next = Made(); next.mode = now.mode; next.hz = now.hz; next.top = now.top; next.text = text;
+  next = Made(); next.rsid = now.rsid; next.mode = now.mode; next.hz = now.hz; next.top = now.top; next.text = text;
   try {
     if (next.text.empty() || next.text.size() > 4000) return 0;
     if (next.mode == "JTTY") {

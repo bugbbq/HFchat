@@ -10,6 +10,7 @@ import { useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.jsx';
 import { start } from './receiver.js';
+import './following.js';
 import { startSpots } from './spots.js';
 import { useLook, useRetro } from './store.js';
 import { retroTheme, theme, variables } from './theme.js';

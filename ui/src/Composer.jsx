@@ -90,7 +90,7 @@ function Sturdier({ to, busy }) {
 export function Composer({ to, openSettings }) {
   const s = useStore(settings, x => x), r = useStore(rx, x => x), t = useStore(tx, x => x), key = to ?? HEARD, draft = useStore(drafts, x => x[key] ?? ''), hearing = useStore(chat, x => x.active), [time, setTime] = useState(0), [gaps, askGaps] = useState(null);
   const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), ready = expand(value, facts(to)), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode, tail: s.tail }).text : '', long = time > s.limit;
-  useEffect(() => { if (busy) return; let on = true; const w = setTimeout(async () => { const x = await measure(s.mode, full); if (on) setTime(x); }, 250); return () => { on = false; clearTimeout(w); }; }, [full, s.mode, busy]);
+  useEffect(() => { if (busy) return; let on = true; const w = setTimeout(async () => { const x = await measure(s.mode, full); if (on) setTime(x); }, 250); return () => { on = false; clearTimeout(w); }; }, [full, s.mode, s.txid, busy]);
   const elsewhere = !busy && to && r.signals.filter(x => x.call === to && x.last > (changed.get(to) ?? 0)).sort((a, b) => b.last - a.last)[0], moved = elsewhere && (elsewhere.mode !== s.mode || Math.abs(elsewhere.hz - s.hz) > 25) ? elsewhere : null;
   // Where this chat left off, if that isn't where the radio is now. While they are being heard, the line above says where instead.
   const last = useStore(chat, c => (to && c.view === to ? c.thread.findLast(m => m.id !== c.live?.id && MODES[m.mode]) : null)), far = last?.freq && r.rig.status === 'connected' && Math.abs(last.freq - r.rig.freq) > 500;

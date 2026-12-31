@@ -25,7 +25,8 @@ HFchat watches the whole passband at once. It works out the mode of each signal,
 
 - **No guessing modes.** Click a label and HFchat tunes to it, in the right mode.
 - **See who wants to talk.** **On the band** sorts stations into those calling you, those calling CQ, and those already in conversation.
-- **It reads RSID,** the short burst many programs send to announce their mode, so those signals are named right away.
+- **It reads and sends RSID,** the short burst many programs use to announce their mode. You choose when to send one, and whether HFchat follows the ones it hears.
+- **Scroll to tune.** The mouse wheel moves along the waterfall, in steps you choose.
 
 ## See who else is on
 
@@ -131,6 +132,7 @@ In **Setup > Radio and sound**, under **Who connects to the radio?**:
 - **HFchat**: pick your radio, its serial port and speed, and press **Connect**. The FTdx10 shows up as two ports. Take the one named
   Enhanced, and use the speed set in the radio's CAT RATE menu. Other programs can share the radio while HFchat is open: in them,
   choose Hamlib NET rigctl at `127.0.0.1:4532`.
+- **Flrig**: for when Flrig already runs your radio. Start it first, and set up PTT there. HFchat finds it at `127.0.0.1:12345`.
 - **Another program**: for when you start `rigctld` yourself. Only one of the two can use the serial port, so close that one before
   changing to HFchat.
 
