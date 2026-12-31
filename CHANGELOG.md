@@ -1,5 +1,9 @@
 # What's new
 
+## 0.19.1
+
+- **Macros and controls** no longer runs together when the Spots pane is open. It now fits the room it has, and scrolls in a short window, so more of the conversation stays in view.
+
 ## 0.19.0
 
 - **Spots**: a pane beside what you hear lists stations that others have heard in the last 15 minutes, from [PSK Reporter](https://pskreporter.info), with band, mode and place. Filter by band or mode, and sort by time or band, either way round.
