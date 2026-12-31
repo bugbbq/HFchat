@@ -10,3 +10,6 @@ array when a message happened to line up with the last block phase, losing rough
 
 Second change, made 2026-12-28, same file: the receiver also reports how strong each decoded block was (`Blocks`), so that
 `engine/modem.h` can drop junk at the edges of a message. Search for "HFchat addition". Decoding itself is unchanged.
+
+Third change, made 2026-12-31, same file: the receiver keeps its recent cleaned-up audio (`History`) and says where each block it finds is
+(`Found`), so that `engine/reread.h`, which is ours, can read the block again. HFchat now shows that second reading, not this file's own.

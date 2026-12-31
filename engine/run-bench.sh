@@ -1,5 +1,5 @@
 #!/bin/sh
-# Full engine measurement, one job per line, up to 8 at once. About a minute.
+# Full engine measurement, one job per line, up to 8 at once. A few minutes.
 cd "$(dirname "$0")" && ./build.sh || exit 1
 s=${1:-7000}
 {

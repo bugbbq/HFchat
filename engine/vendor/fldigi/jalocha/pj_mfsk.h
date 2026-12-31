@@ -6,6 +6,8 @@
 // =====================================================================
 
 #include <deque>
+#include <functional>
+#include <string>
 #include <vector>
 #include <stdlib.h>
 #include <stdint.h>
@@ -716,6 +718,7 @@ template <class Type=float>
 	int EqualizerDepth;	// leave this at 0 (disable the equalizer)
 	int Reverse;
 
+	const Type *Window(void) { return SymbolShape; }	// HFchat addition
 	static const size_t CarrierSepar=2;
 	static const size_t SpectraPerSymbol = 2; // FFT slices per symbol
 
@@ -1934,8 +1937,18 @@ class MFSK_Receiver
 public:
 // HFchat addition: one entry per block written to the output, for hiding junk at message edges.
 // SNR is averaged over SyncIntegLen blocks, Own is this block alone.
-	struct BlockInfo { Type SNR, Own; };
+// End and Bin say where the block is, for reading it again (engine/reread.h): the sample its last symbol ends at, and its lowest tone.
+	struct BlockInfo { Type SNR, Own; int64_t End; int64_t Bin; };
+	std::function<void(int64_t, int64_t)> Found;		// End, Bin
 	std::deque<BlockInfo> Blocks;
+	std::vector<float> History; int64_t HistoryEnd;		// the last samples given to the demodulator
+	long FirstBin(void) { return Demodulator.FirstCarrier; }
+	const Type *Shape(void) { return Demodulator.Window(); }
+	size_t SymbolLength(void) { return Demodulator.SymbolLen; }
+	const float *HistoryAt(int64_t From) {
+			if (From < 0 || From + (long)Demodulator.SymbolLen > HistoryEnd || From < HistoryEnd - (long)History.size()/2) return 0;
+			return &History[From % (History.size()/2)];
+	}
 
 // primary parameters: set by the user
 
@@ -2120,6 +2133,7 @@ public:
 
 			BlockSignal.assign(BlockPhases * SyncIntegLen * FreqOffsets, 0);
 			Blocks.clear();
+			History.assign(2 * (SyncIntegLen + 6) * SymbolsPerBlock * Demodulator.SymbolSepar, 0); HistoryEnd = 0;
 
 			SyncSignal.Width = FreqOffsets;
 			SyncSignal.Len = BlockPhases;
@@ -2289,6 +2303,9 @@ private:
 	template <class InpType>
 	void ProcessSymbol(InpType *Input) {
 			Demodulator.Process(Input);
+			// HFchat addition: each sample is kept twice, so that any stretch can be read in one piece
+			for (size_t Idx = 0, Half = History.size()/2; Idx < Demodulator.SymbolSepar; Idx++, HistoryEnd++)
+				History[HistoryEnd % Half] = History[HistoryEnd % Half + Half] = (float)Input[Idx];
 			MFSK_SoftDecoder<Type,Type> *DecoderPtr = Decoder;
 
 			size_t Offset,Slice;
@@ -2368,7 +2385,10 @@ private:
 											DecodePipe[SyncBestBlockPhase].CurrPtr();
 							uint64_t Block = BestBlockPtr[SyncBestFreqOffset];
 							Blocks.push_back({ SyncSNR, BlockSignal[(SyncBestBlockPhase * SyncIntegLen
-								+ DecodePipe[SyncBestBlockPhase].Ptr) * FreqOffsets + SyncBestFreqOffset] / BestNoise });
+								+ DecodePipe[SyncBestBlockPhase].Ptr) * FreqOffsets + SyncBestFreqOffset] / BestNoise,
+								HistoryEnd - (int64_t)((SlicesPerSymbol - 1 - Slice) + Dist + (SyncIntegLen - 1) * BlockPhases) * (long)(Demodulator.SymbolSepar / SlicesPerSymbol),
+								(long)Demodulator.FirstCarrier + (long)SyncBestFreqOffset - (long)(FreqOffsets / 2) });
+							if (Found) Found(Blocks.back().End, Blocks.back().Bin);
 
 							for ( size_t Byte = 0; Byte < BitsPerSymbol; Byte++) {
 								uint8_t Char = Block&0xFF;

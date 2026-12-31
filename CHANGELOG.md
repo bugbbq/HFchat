@@ -2,7 +2,7 @@
 
 ## 0.20.0
 
-**The K8WU release.** Everything here but the last point is an idea K8WU sent in on GitHub. Thank you!
+**The K8WU release.** All but the last point came from K8WU. Thank you!
 
 - **RSID**, under **Setup > Signals**: HFchat can send the short burst that tells the other station's program which mode a message is in, never, only when you call CQ, or with every message. It is off until you turn it on. When another station sends one, HFchat can
   name the signal, as before, switch to it, or ignore it. It never switches while you are in a chat, writing or sending, and **Go back** undoes it.
@@ -10,7 +10,8 @@
 - **Mouse wheel** on the waterfall moves the tuned spot. Choose how far each step goes, for the wheel and for the arrow keys, under **Setup > Signals**.
 - **FSQ** is read at every speed, whichever one you chose to send in.
 - **Start here** now points to sturdier choices: THOR 11, DominoEX 5 and FSQ 3.
-- **Macros and controls** no longer runs together when the Spots pane is open. It now fits the room it has, and scrolls in a short window, so more of the conversation stays in view.
+- **Olivia and Contestia** read weak and fading signals much better, and rarely lose the first letters of a message. The end of a message shows up to 7 seconds sooner, without stray letters after it.
+- **Macros and controls** no longer runs together when the Spots pane is open. It now fits the room it has, and scrolls in a short window, so more of the conversation stays in view. Large text in a small window no longer pushes **Live** and **History** off the edge.
 
 ## 0.19.0
 

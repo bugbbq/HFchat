@@ -31,7 +31,7 @@ nav .mantine-ScrollArea-content{display:block!important;min-width:0!important;wi
 .over{position:absolute;inset:0;border-radius:var(--mantine-radius-sm)}.star.star{position:relative;z-index:1}.star:not([data-fav]){opacity:0;color:var(--mantine-color-dimmed)}.chat:hover .star,.chat:focus-within .star,.star:focus-visible{opacity:1}@media(hover:none){.star.star{opacity:1}}
 .chat[data-on] .row{background:var(--mantine-primary-color-light)}
 .thread{background:var(--mantine-color-body);display:flex;flex-direction:column;min-width:0;min-height:0}
-.thread>header{display:flex;align-items:center;justify-content:space-between;gap:var(--mantine-spacing-md);padding:var(--mantine-spacing-sm) var(--mantine-spacing-md);border-bottom:var(--line)}
+.thread>header>:first-child{flex:1 1 200px;min-width:0}.thread>header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--mantine-spacing-md);padding:var(--mantine-spacing-sm) var(--mantine-spacing-md);border-bottom:var(--line)}
 .thread>footer{padding:var(--mantine-spacing-xs) var(--mantine-spacing-md);border-top:var(--line)}
 .log{flex:1;min-height:0;overflow:auto;padding:var(--mantine-spacing-md);display:flex;flex-direction:column;gap:var(--mantine-spacing-xl)}.session{display:flex;flex-direction:column;gap:var(--mantine-spacing-sm);flex:none}
 .m{max-width:min(80%,70ch);align-self:flex-start}.m[data-me]{align-self:flex-end}

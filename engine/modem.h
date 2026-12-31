@@ -10,9 +10,11 @@
 #include <map>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include "jalocha/pj_mfsk.h"
 #include "pskvaricode.h"
@@ -38,52 +40,52 @@ struct Modem {
   virtual double sure() const { return active() ? 1 : 0; }            // 1 or more: certain this is the right mode; 0: no sign of it
 };
 
+#include "reread.h"
+
 // Olivia and Contestia share one codec.
 class MfskModem : public Modem {
 #ifndef RX_ONLY
   MFSK_Transmitter<double> tx;
 #endif
   MFSK_Receiver<double> rx;
-  // The decoder prints junk now and then on empty noise, and always in the few blocks around a
-  // message, because it averages over four blocks. So text waits in `held` until the signal is
-  // convincing, and weak blocks are shown only when a strong one follows: real fades survive,
-  // while the junk before the first strong block and after the last one is dropped.
-  bool open = false, begun = false; double peak = 0;   // begun: a strong block has been seen
-  struct Block { std::string text; double own; bool strong; };
-  static constexpr double doubtAt = 4;                 // most wrong letters are in blocks weaker than this
-  bool here = false;                                   // a signal is on the air, whatever the squelch
-  std::deque<Block> held; double proof = 0, offset = 0; const double centre;
-  std::string drain() {
-    std::string out;
-    while (!rx.Blocks.empty()) {
-      auto b = rx.Blocks.front(); rx.Blocks.pop_front();
-      if (b.Own >= 5) offset = rx.FrequencyOffset();                   // on noise it wanders
-      std::string s; uint8_t c;
-      for (size_t i = 0; i < rx.BitsPerSymbol && rx.GetChar(c) > 0; i++) if (c >= 32 || c == '\n' || c == '\r') s += char(c);
-      peak = std::max(b.SNR, open ? peak : 0);
-      proof = b.Own >= 5 ? proof + std::min(b.Own, 12.0) / 14 : proof * .5;   // two strong blocks in a row, or three fair ones
-      held.push_back({s, b.Own, b.Own >= std::min(4.7, std::max(3.3, 0.6 * peak)) * std::min(1.0, openAt / 4)});
-      if (b.SNR >= 4) here = true;
-      if (!open) {
-        if (held.size() > 4) held.pop_front();
-        if (b.SNR < openAt) continue;
-        open = true;
-      }
-      // The detector settles on the loudest noise until a signal starts, so a middling first block
-      // counts only if the block after it is not far stronger.
-      while (!begun && !held.empty()) {
-        const Block& f = held.front();
-        bool doubtful = f.own < 6;
-        if (f.strong && doubtful && held.size() == 1) break;
-        if (f.strong && !(doubtful && held[1].own > 1.6 * f.own)) begun = true; else held.pop_front();
-      }
-      if (!begun) continue;
-      if (!held.empty() && (held.back().strong || held.size() > 8)) { for (auto& h : held) { out += h.text; doubts.append(h.text.size(), h.own < doubtAt ? '?' : '.'); } held.clear(); }
-    }
-    if (rx.SignalToNoiseRatio() < 3.0) here = false;
-    if (open && rx.SignalToNoiseRatio() < openAt * .75) { open = begun = false; held.clear(); }
-    return out;
+  // `rx` finds a signal. From there each block is read by `again`, first back to the start of the message, then on as the audio
+  // comes in. Text from a weak block waits in `held` until a good one follows, so fades survive and noise after a message does not.
+  std::unique_ptr<Reread> again;
+  const std::function<const float*(int64_t)> at = [this](int64_t from) { return rx.HistoryAt(from); };
+  bool locked = false; int64_t last = 0, good = -1000000; double bin = 0; int spot = 0, missed = 0; std::vector<double> score;
+  double proof = 0, offset = 0, level = 0; const double centre;
+  std::string ready, marks, held, heldMarks;
+  double shown() const { return again->need() * std::pow(2, (openAt - 4) / 3); }   // the squelch decides only what is shown
+  void put(const Reread::Result& r) { for (size_t i = 0; i < r.text.size(); i++) if (uint8_t c = r.text[i]; c >= 32 || c == '\n' || c == '\r') held += char(c), heldMarks += r.sure[i] < .98 ? '?' : '.'; }
+  void release() { ready += held; marks += heldMarks; held.clear(); heldMarks.clear(); }
+  void line(int64_t end, double b) { score.assign(Reread::kSpots, 0); for (int k = -3; k <= 3; k++) again->compare(at, end + k * again->block(), b, score); spot = int(std::max_element(score.begin(), score.end()) - score.begin()); }
+  void found(int64_t end, int64_t b) {
+    const double need = again->need(); const int64_t step = again->block();
+    if ((locked && missed == 0) || end < good + step / 2) return;                  // `good`: the end of the last block that was read well
+    const std::vector<double> was = score; const int wasAt = spot;
+    line(end, double(b)); Reread::Result r = again->read(at, end, double(b), spot);
+    bool real = r.stand >= need * 1.3; for (int k : {-1, 1}) real = real || (r.stand >= need && again->read(at, end + k * step, double(b), spot).stand >= need * .9);
+    if (!real) { score = was; spot = wasAt; if (!locked && shown() < need * .95 && r.stand >= shown()) { put(r); release(); } return; }   // with the squelch opened up, one block alone will do
+    std::vector<Reread::Result> all{r}; int64_t from = end - step;
+    for (int k = 0; k < 7 && from > good + step / 2; k++, from -= step) { all.push_back(again->read(at, from, double(b), spot)); if (all.back().stand < need * .9) { all.pop_back(); break; } }
+    held.clear(); heldMarks.clear(); for (size_t i = all.size(); i--;) take(all[i], end - int64_t(i) * step);
+    last = end; locked = true; missed = 0; bin = double(b);
   }
+  void take(const Reread::Result& r, int64_t end) {
+    const double x = r.stand / again->need(); level += (std::max(x, .1) - level) * .5; put(r);
+    if (held.size() > 40) held.erase(0, held.size() - 40), heldMarks = heldMarks.substr(heldMarks.size() - 40);
+    if (x < .9) { missed++; proof *= .5; return; }
+    missed = 0; good = end; proof += std::min(.3 + .3 * x, .9); offset = (bin + again->df(spot) - rx.FirstBin()) * kRate / rx.SymbolLength(); if (r.stand >= shown()) release();
+  }
+  void follow() {
+    while (locked && last + again->block() + int64_t(rx.SymbolLength()) / 8 <= rx.HistoryEnd) {
+      last += again->block(); for (double& x : score) x *= .75; again->compare(at, last, bin, score);
+      spot = int(std::max_element(score.begin(), score.end()) - score.begin()); take(again->read(at, last, bin, spot, missed == 0), last);
+      if (missed >= 6) locked = false, held.clear(), heldMarks.clear(), proof = level = 0;
+      else if (missed == 0 && (std::fabs(again->df(spot)) > .4 || std::fabs(again->dt(spot)) > again->dt(Reread::kSpots - 1) * .9)) { bin += again->df(spot); last += int64_t(again->dt(spot)); line(last, bin); }   // drift
+    }
+  }
+  std::string drain() { follow(); doubts += marks; marks.clear(); uint8_t c; while (rx.GetChar(c) > 0) {} rx.Blocks.clear(); return std::exchange(ready, ""); }
  public:
   double openAt = 4.0;
   MfskModem(int tones, int bw, double centre_, bool contestia) : centre(centre_) {
@@ -97,6 +99,8 @@ class MfskModem : public Modem {
     rx.Reverse = 0;
     rx.SyncMargin = 8; rx.SyncIntegLen = 4; rx.SyncThreshold = 3.0;  // fldigi defaults
     if (rx.Preset() < 0) throw std::runtime_error("modem setup failed");
+    again = std::make_unique<Reread>(int(rx.BitsPerSymbol), contestia, int(rx.SymbolLength()), rx.Shape());
+    rx.Found = [this](int64_t end, int64_t b) { found(end, b); };
 #ifndef RX_ONLY
     tx.bContestia = contestia; tx.Tones = tones; tx.Bandwidth = bw; tx.SampleRate = tx.OutputSampleRate = kRate;
     tx.FirstCarrierMultiplier = rx.FirstCarrierMultiplier; tx.Reverse = 0;
@@ -123,11 +127,11 @@ class MfskModem : public Modem {
     return s;
   }
   std::string flush() override { doubts.clear(); rx.Flush(); return drain(); }
-  bool active() const override { return here; }
+  bool active() const override { return locked && missed < 3; }
   void setSquelch(double x) override { openAt = x < .4 ? x * 10 : 4 + (x - .4) * 7.3; }
-  double steady() const override { double r = const_cast<MFSK_Receiver<double>&>(rx).SignalToNoiseRatio(); return std::clamp(r < 4 ? r / 10 : .4 + (r - 4) / 7.3, 0.0, 1.0); }
+  double steady() const override { return active() ? std::clamp(.4 + .6 * std::log(level) / std::log(4.0), .1, 1.0) : 0; }
   double tuned() const override { return centre + offset; }
-  double sure() const override { return open ? proof : 0; }
+  double sure() const override { return active() ? proof : 0; }
 };
 
 #include "jtty.h"

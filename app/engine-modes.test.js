@@ -10,11 +10,11 @@ globalThis.self ??= { location: { href: '' } };
 const at = f => ({ wasmBinary: readFileSync(new URL('../ui/public/engine/' + f, import.meta.url)) });
 const rx = await loadRx(at('engine.wasm')), tx = await loadTx(at('engine-tx.wasm'));
 function make(mode, hz, text) { const n = tx.ccall('tx_make', 'number', ['string', 'number', 'string'], [mode, hz, text]), p = tx._tx_sound() >> 2; return tx.HEAPF32.slice(p, p + n); }
-function read(mode, hz, sound, after = 8) {
+function read(mode, hz, sound, after = 8, loud = .02) {
   rx.ccall('rx_open', 'number', ['string', 'number'], [mode, hz]); let out = ''; const all = new Float64Array(8000 * 2 + Math.ceil(sound.length / 6) + 8000 * after);
   for (let i = 0; i < sound.length / 6; i++) all[8000 * 2 + i] = sound[i * 6];
   let seed = 1; // the same noise every time
-  for (let i = 0; i < all.length; i++) { seed = seed * 16807 % 2147483647; all[i] += (seed / 2147483647 - .5) * .02; }
+  for (let i = 0; i < all.length; i++) { seed = seed * 16807 % 2147483647; all[i] += (seed / 2147483647 - .5) * loud; }
   for (let i = 0; i + 1024 <= all.length; i += 1024) { rx.HEAPF64.set(all.subarray(i, i + 1024), rx._rx_buffer() >> 3); out += rx.UTF8ToString(rx._rx_feed(1024)); }
   return out.trim();
 }
@@ -52,6 +52,15 @@ for (const mode of ['PSK250', 'QPSK63', 'RTTY 45', 'THOR 22', 'THOR 50x1', 'MFSK
 });
 for (const speed of ['2', '3', '4.5', '6']) test(`FSQ ${speed} is read whatever speed is chosen`, () => {
   const got = read(speed === '3' ? 'FSQ-6' : 'FSQ-3', 1500, make(`FSQ-${speed}`, 1500, 'CQ de N0CALL Hello there'), 25); assert.ok(got.includes('CQ de N0CALL Hello there'), got);
+});
+// Levels in dB against the noise in 2500 Hz, where reading each block only once got a tenth of the letters wrong or more.
+for (const [mode, db] of [['Olivia 8/250', -15.5], ['Olivia 8/500', -12.5], ['Contestia 8/250', -13.5]]) test(`${mode}: a weak signal`, () => {
+  const text = flat(mode, 'W4XAB de N0CALL Good evening Ruth, solid copy tonight k'), s = make(engineName(mode), 1500, text); let power = 0; for (const v of s) power += v * v / s.length;
+  const got = read(engineName(mode), 1500, s, 8, Math.sqrt(power / 10 ** (db / 10) / .625 * 12)); let same = 0; for (const w of text.split(' ')) if (got.includes(w)) same++;
+  assert.ok(same >= 8, got); assert.ok(got.length < text.length + 6, got);
+});
+for (const mode of ['Olivia 8/250', 'Contestia 8/250']) test(`${mode}: another mode is not read as letters`, () => {
+  for (const other of ['Olivia 16/250', 'MFSK 16', 'PSK31']) assert.equal(read(engineName(mode), 1500, make(engineName(other), 1500, 'CQ CQ de N0CALL N0CALL Hello there, 73! k')), '', other);
 });
 /** The signals the scanner names, given a transmission. */
 function scan(sound, on = 1) {
