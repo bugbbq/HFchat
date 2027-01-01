@@ -19,8 +19,9 @@ class SnrMeter {
   /** `width` is the whole of the signal. The noise is the middle value nearby, so other signals hardly count. -99 if it can't be told. */
   double snr(double hz, double width) const {
     if (!ready) return -99;
+    const double top = hz - width / 2 > 2700 ? 3600 : 2750;            // few radios pass more than 3 kHz, but where a signal is heard, they do
     int a = std::max(1, int((hz - width / 2) / kBin)), b = std::min(kN / 2 - 1, int(std::ceil((hz + width / 2) / kBin)));
-    std::vector<double> near; for (int i = std::max(int(250 / kBin), int((hz - width / 2 - 450) / kBin)); i <= std::min(int(2750 / kBin), int((hz + width / 2 + 450) / kBin)); i++) if (i < a - 6 || i > b + 6) near.push_back(power[i]);
+    std::vector<double> near; for (int i = std::max(int(250 / kBin), int((hz - width / 2 - 450) / kBin)); i <= std::min(int(top / kBin), int((hz + width / 2 + 450) / kBin)); i++) if (i < a - 6 || i > b + 6) near.push_back(power[i]);
     if (near.size() < 40) return -99;
     std::nth_element(near.begin(), near.begin() + near.size() / 2, near.end()); double noise = near[near.size() / 2] * 1.04, all = 0;
     for (int i = a; i <= b; i++) all += power[i];

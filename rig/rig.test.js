@@ -135,3 +135,21 @@ test('explains what Hamlib says about a serial port on Windows', () => {
   assert.match(explain('serial_open: serial port COM5 is already open\r\nrig.c(1284):rig_open returning2(-6) IO error\r\n', at), /Another program is using COM5/);
   assert.match(explain('serial_open: serial port COM5 does not exist\r\n', at), /COM5 couldn't be opened/);
 });
+
+test('reads the meters only while asked to, and never again one that failed', async t => {
+  const s = await fake(t, l => (l === '+l SWR' ? 'get_level: SWR\n1.350000\nRPRT 0\n' : l === '+l ALC' ? 'get_level: ALC\nRPRT -11\n' : normal(l))), rig = begin(t, { port: s.port, pollMs: 60, meterMs: 10 }), got = [];
+  rig.on('meters', m => got.push(m)); await until(rig, x => x.status === 'connected'); await new Promise(r => setTimeout(r, 100));
+  assert.ok(!s.heard.some(l => l.startsWith('+l')));
+  rig.meters(true); await new Promise(r => setTimeout(r, 250)); rig.meters(false); await new Promise(r => setTimeout(r, 50));
+  assert.ok(got.length > 5); assert.deepEqual(got[0], { swr: 1.35, alc: null }); assert.equal(s.heard.filter(l => l === '+l ALC').length, 1);
+  const asked = s.heard.length, n = got.length; await new Promise(r => setTimeout(r, 200));
+  assert.equal(got.length, n); assert.ok(!s.heard.slice(asked).some(l => l.startsWith('+l'))); assert.ok(s.heard.length > asked);
+});
+
+test('reads the meters of a real rigctld', { skip: spawnSync(FILE, ['--version']).error && 'rigctld is not installed' }, async t => {
+  for (const extra of [[], ['--vfo']]) {
+    const port = 4700 + Math.floor(Math.random() * 200), p = spawn(FILE, ['-m', '1', '-t', String(port), ...extra]); t.after(() => p.kill());
+    const rig = begin(t, { port, pollMs: 100, timeoutMs: 2000 }); await until(rig, x => x.status === 'connected'); rig.meters(true);
+    const [m] = await once(rig, 'meters', { signal: AbortSignal.timeout(3000) }); assert.ok(m.swr >= 1 && m.alc >= 0 && m.alc <= 1, JSON.stringify(m)); rig.stop();
+  }
+});

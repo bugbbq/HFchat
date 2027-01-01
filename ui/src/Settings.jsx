@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Divider, Group, Input, PasswordInput, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Checkbox, Divider, Group, Input, PasswordInput, Radio, Select, Slider, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { hush, jingle } from './jingle.js';
 import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog.jsx';
@@ -11,7 +11,7 @@ import { refresh, tidy } from './messages.js';
 import { NEAR, RECEIVE, SEND } from './rsid.js';
 import { EVERY } from './spots.js';
 import { fail, good } from './notes.jsx';
-import { PRACTICE, listen, rx } from './receiver.js';
+import { PRACTICE, listen, rx, setReach } from './receiver.js';
 import { LOOKS, ask, settings, useStore } from './store.js';
 import { sendTest, setDrive, tx } from './transmit.js';
 import { SITES, useServices } from './services.js';
@@ -71,7 +71,7 @@ export function SoundSource() {
   return <><Select label="Sound from the radio" description="On the FTdx10 this is usually called USB Audio CODEC." placeholder="Choose a sound input" data={data} value={source || null} allowDeselect={false} onChange={v => listen(v)} />
     <Text size="sm" c={warn ? 'red' : 'dimmed'} role="status" mt={-8}>{note}</Text></>;
 }
-const Radio = () => <Stack><SoundSource /><Divider /><RadioSetup /></Stack>;
+const RadioTab = () => <Stack><SoundSource /><Divider /><RadioSetup /></Stack>;
 function Transmit() {
   const s = useStore(settings, x => x), { outputs, problem } = useStore(tx, x => x), rig = useStore(rx, x => x.rig), here = outputs.some(d => d.id === s.output);
   const why = !s.call ? 'Set your callsign first, under Station.' : !here ? 'Choose the sound output first.' : txProblem(rig, 1500, 31);
@@ -115,10 +115,12 @@ function Signals() {
     <Select label="When a station sends one" description={`HFchat never switches while you are in a chat, writing or sending. Close means within ${NEAR} Hz.`} data={pairs(RECEIVE)} value={s.rxid} allowDeselect={false} onChange={rxid => settings.set({ rxid })} />
     <Select label="Send one before my messages" description="Takes about 2 seconds, or 4 in a few modes. PSK31, RTTY, JTTY and FSQ go out without one, as is usual." data={pairs(SEND)} value={s.txid} allowDeselect={false} onChange={txid => settings.set({ txid })} />
     <Divider /><div><Text fw={600} component="h3" m={0}>Tuning on the waterfall</Text><Text size="sm" c="dimmed">Scroll up or press the right arrow to go higher. Page Up and Page Down go ten times as far as the arrows.</Text></div>
-    <Group grow align="flex-start"><Select label="Mouse wheel" data={pairs([[0, 'Off'], ...STEPS])} value={String(s.wheel)} allowDeselect={false} onChange={v => settings.set({ wheel: Number(v) })} /><Select label="Arrow keys" data={pairs(STEPS)} value={String(s.keys)} allowDeselect={false} onChange={v => settings.set({ keys: Number(v) })} /></Group></Stack>;
+    <Group grow align="flex-start"><Select label="Mouse wheel" data={pairs([[0, 'Off'], ...STEPS])} value={String(s.wheel)} allowDeselect={false} onChange={v => settings.set({ wheel: Number(v) })} /><Select label="Arrow keys" data={pairs(STEPS)} value={String(s.keys)} allowDeselect={false} onChange={v => settings.set({ keys: Number(v) })} /></Group>
+    <Select label="How far AFC looks" description="AFC keeps you on a signal that drifts, or that you didn't hit exactly. Further finds more, but may take you to a neighbor on a busy band. It never moves while you send." data={pairs([25, 50, 100, 200].map(n => [n, `${n} Hz to either side`]))} value={String(s.reach)} allowDeselect={false} onChange={v => setReach(Number(v))} />
+    <Divider /><Radio.Group label="Signal report" description="The dB and the RST that HFchat shows and puts in macros." value={s.db} onChange={db => settings.set({ db })}><Stack gap="sm" mt="sm"><Radio value="fldigi" label="Like fldigi" description="Close to what fldigi shows for the same signal. In PSK31 that is about 20 dB higher, as fldigi takes the noise only next to the signal." /><Radio value="2500" label="In 2500 Hz, like WSJT-X" description="The same scale in every mode, so you can compare them." /></Stack></Radio.Group></Stack>;
 }
 export function Settings({ tab, close }) {
   const [now, set] = useState('station'); useEffect(() => { if (tab) set(tab); }, [tab]);
   return <Dialog opened={!!tab} onClose={close} title="Setup" size="lg"><Tabs value={now} onChange={set} keepMounted={false} styles={{ tab: { paddingInline: 10 } }}><Tabs.List mb="md"><Tabs.Tab value="station">Station</Tabs.Tab><Tabs.Tab value="radio">Radio and sound</Tabs.Tab><Tabs.Tab value="signals">Signals</Tabs.Tab><Tabs.Tab value="transmit">Transmit</Tabs.Tab><Tabs.Tab value="logging">Logging</Tabs.Tab><Tabs.Tab value="general">Look and chats</Tabs.Tab></Tabs.List>
-    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><Radio /></Tabs.Panel><Tabs.Panel value="signals"><Signals /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel><Tabs.Panel value="general"><General /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
+    <Tabs.Panel value="station"><Station /></Tabs.Panel><Tabs.Panel value="radio"><RadioTab /></Tabs.Panel><Tabs.Panel value="signals"><Signals /></Tabs.Panel><Tabs.Panel value="transmit"><Transmit /></Tabs.Panel><Tabs.Panel value="logging"><Logging /></Tabs.Panel><Tabs.Panel value="general"><General /></Tabs.Panel></Tabs><Group justify="flex-end" mt="lg"><Button onClick={close}>Done</Button></Group></Dialog>;
 }

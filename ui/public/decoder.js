@@ -31,7 +31,7 @@ function hear(x) {
   past.set(x.subarray(0, first), end); past.set(x.subarray(first), 0);
   end = (end + x.length) % KEEP; filled = Math.min(KEEP, filled + x.length);
   for (const v of x) { square += v * v; peak = Math.max(peak, Math.abs(v)); }
-  if ((count += x.length) >= RATE / 4) { postMessage({ level: Math.sqrt(square / count), peak, steady: current ? engine._rx_steady() : 0, snr: current ? db : null }); square = peak = count = 0; }
+  if ((count += x.length) >= RATE / 4) { postMessage({ level: Math.sqrt(square / count), peak, steady: current ? engine._rx_steady() : 0, snr: current ? db : null, tuned: current && engine._rx_active() ? { id: current.id, hz: engine._rx_tuned() } : null }); square = peak = count = 0; }
   if (!current) return;
   const { text, marks } = feed(x); db = listen();
   const active = !!engine._rx_active();

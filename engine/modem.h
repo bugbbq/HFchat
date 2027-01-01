@@ -45,7 +45,7 @@ struct Modem {
 // Olivia and Contestia share one codec.
 class MfskModem : public Modem {
 #ifndef RX_ONLY
-  MFSK_Transmitter<double> tx;
+  MFSK_Transmitter<double> tx; std::vector<double> edges;               // the tones before and after a transmission
 #endif
   MFSK_Receiver<double> rx;
   // `rx` finds a signal. From there each block is read by `again`, first back to the start of the message, then on as the audio
@@ -58,11 +58,14 @@ class MfskModem : public Modem {
   double shown() const { return again->need() * std::pow(2, (openAt - 4) / 3); }   // the squelch decides only what is shown
   void put(const Reread::Result& r) { for (size_t i = 0; i < r.text.size(); i++) if (uint8_t c = r.text[i]; c >= 32 || c == '\n' || c == '\r') held += char(c), heldMarks += r.sure[i] < .98 ? '?' : '.'; }
   void release() { ready += held; marks += heldMarks; held.clear(); heldMarks.clear(); }
+  // A guess that doesn't hold together at all is dropped before the long look at the blocks around it.
+  bool hopeless(int64_t end, double b) { std::vector<double> one(Reread::kSpots, 0); again->compare(at, end, b, one); return again->read(at, end, b, int(std::max_element(one.begin(), one.end()) - one.begin())).stand < again->need() * .6; }
   void line(int64_t end, double b) { score.assign(Reread::kSpots, 0); for (int k = -3; k <= 3; k++) again->compare(at, end + k * again->block(), b, score); spot = int(std::max_element(score.begin(), score.end()) - score.begin()); }
   void found(int64_t end, int64_t b) {
     const double need = again->need(); const int64_t step = again->block();
     if ((locked && missed == 0) || end < good + step / 2) return;                  // `good`: the end of the last block that was read well
     const std::vector<double> was = score; const int wasAt = spot;
+    if (shown() >= need * .95 && hopeless(end, double(b))) return;
     line(end, double(b)); Reread::Result r = again->read(at, end, double(b), spot);
     bool real = r.stand >= need * 1.3; for (int k : {-1, 1}) real = real || (r.stand >= need && again->read(at, end + k * step, double(b), spot).stand >= need * .9);
     if (!real) { score = was; spot = wasAt; if (!locked && shown() < need * .95 && r.stand >= shown()) { put(r); release(); } return; }   // with the squelch opened up, one block alone will do
@@ -105,11 +108,13 @@ class MfskModem : public Modem {
     tx.bContestia = contestia; tx.Tones = tones; tx.Bandwidth = bw; tx.SampleRate = tx.OutputSampleRate = kRate;
     tx.FirstCarrierMultiplier = rx.FirstCarrierMultiplier; tx.Reverse = 0;
     if (tx.Preset() < 0) throw std::runtime_error("modem setup failed");
+    // As fldigi sends them: a quarter second each of the lowest and the highest edge, twice, so that others can see and tune the signal.
+    for (double f : {centre - bw / 2., centre + bw / 2., centre - bw / 2., centre + bw / 2.}) for (int i = 0, n = kRate / 4, ramp = n / 8; i < n; i++) edges.push_back(std::cos(kTwoPi * f * i / kRate) * (.5 - .5 * std::cos(kTwoPi / 2 * std::min({1.0, double(i) / ramp, double(n - 1 - i) / ramp}))));
 #endif
   }
 #ifndef RX_ONLY
   std::vector<double> modulate(const std::string& text, std::vector<int>* starts = nullptr) override {
-    std::vector<double> out, buf(tx.MaxOutputLen);
+    std::vector<double> out = edges, buf(tx.MaxOutputLen);
     srand(1); tx.Preset(); tx.Start();                 // seeded, because it chooses phases with rand()
     size_t i = 0; bool stopped = false;
     while (tx.Running()) {
@@ -118,7 +123,8 @@ class MfskModem : public Modem {
       int n = tx.Output(buf.data());
       if (n > 0) out.insert(out.end(), buf.begin(), buf.begin() + n);
     }
-    return out;
+    for (size_t i = 0, n = std::min<size_t>(80, (out.size() - edges.size()) / 2); i < n; i++) { const double w = .5 - .5 * std::cos(kTwoPi / 2 * double(i) / double(n)); out[edges.size() + i] *= w; out[out.size() - 1 - i] *= w; }   // no click where the text meets the tones
+    out.insert(out.end(), edges.begin(), edges.end()); return out;
   }
 #endif
   std::string feed(const double* a, size_t n) override {
@@ -211,7 +217,8 @@ class PskModem : public Modem {
   static constexpr int kSteps = 16;      // receiver samples per symbol after decimation
   const int symlen, dec;
   const double centre;
-  double freq, nco = 0;
+  double freq, nco = 0, home;                          // home: moves along with a signal that drifts while it is being read
+  C turn = 0, last = 0; double lean = 0; int wait = 0;  // where the power is, to tell a wrong lock
   std::vector<double> lp, mf;
   std::vector<C> d1, d2; size_t p1 = 0, p2 = 0; int count = 0;
   double sync[kSteps] = {}, clk = 0, quality = 0;
@@ -227,7 +234,7 @@ class PskModem : public Modem {
     if (sqn < sq.size() || sqn % (sq.size() / 4)) return;
     double fs = kRate / dec, tot = 0, best = 0, bestF = 0;
     for (C v : sq) tot += std::norm(v);
-    for (double f = centre - kPull; f <= centre + kPull; f += fs / sq.size() / 4) {
+    for (double f = home - kPull; f <= home + kPull; f += fs / sq.size() / 4) {
       C sum = 0, w = 1, step = std::polar(1.0, -kTwoPi * 2 * (f - freq) / fs);
       for (size_t i = 0; i < sq.size(); i++) { sum += sq[(sqn + i) % sq.size()] * w; w *= step; }
       if (std::norm(sum) > best) { best = std::norm(sum); bestF = f; }
@@ -257,7 +264,12 @@ class PskModem : public Modem {
       freq += step * kRate / (kTwoPi * symlen);
       avg *= std::polar(1.0, -2 * step);
     }
-    if (std::fabs(freq - centre) > kPull + 2) { freq = centre; avg = 0; }
+    // A receiver half the symbol rate off sees phases just as steady, but reads nonsense. Then the signal's power is all to one side.
+    lean += (std::arg(turn) * kRate / dec / kTwoPi - lean) / 24; turn = 0;
+    const double half = kRate / symlen / 2;
+    if (wait) wait--; else if (quality > .5 && proof < .5 && std::fabs(lean) > .75 * half) { freq += lean > 0 ? half : -half; lean = 0; wait = 24; }
+    if (proof > 1.5 && quality > .5) home = std::clamp(freq, home - .1, home + .1); home = std::clamp(home, centre - 40, centre + 40);
+    if (std::fabs(freq - home) > kPull + 2) { freq = home; avg = 0; }
     // `quality` takes about 30 symbols to notice that a signal has gone, so letters wait that long
     // (just over a second) and the ones made of noise are dropped when it does.
     symbols++;
@@ -278,7 +290,7 @@ class PskModem : public Modem {
   double doubtAt = 2;                                  // marks about 95 of 100 wrong letters; a third to a half of those marked are wrong
   double squelch = 0.4, searchAt = 40, keepAt = .6, drift = .3, slowest = .3, closeAt = .3, prior = 1; int breadth = 32; bool wasOpen = false;
   PskModem(double centre_, int rate = 1, double mfWidth = 1.25)
-      : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_) {
+      : symlen(256 / rate), dec(symlen / kSteps), centre(centre_), freq(centre_), home(centre_) {
     int n = 8 * dec + 1; double fc = 1.6 / symlen;     // anti-alias low-pass before decimation
     for (int i = 0; i < n; i++) {
       double t = i - n / 2, x = kTwoPi * fc * t;
@@ -313,7 +325,7 @@ class PskModem : public Modem {
       C z = fir(lp, d1, p1, x[i] * std::polar(1.0, -nco), take);
       nco = std::fmod(nco + kTwoPi * freq / kRate, kTwoPi);
       if (!take) continue;
-      search(z);
+      search(z); turn += z * std::conj(last); last = z;
       z = fir(mf, d2, p2, z, true);
       int k = int(clk) % kSteps;                       // symbol timing, same method as fldigi
       sync[k] = 0.8 * sync[k] + 0.2 * std::abs(z);

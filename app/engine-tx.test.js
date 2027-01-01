@@ -43,6 +43,14 @@ test('JTTY', () => {
   const s = make('JTTY', 1500, long); let top = 0; for (const v of s) top = Math.max(top, Math.abs(v)); assert.ok(top > .8 && top < .96, `peak ${top}`); assert.ok(Math.abs(s[0]) < .01 && Math.abs(s.at(-1)) < .01);
   const db = outside(s, 1500, 150); assert.ok(db < -40, `${db.toFixed(0)} dB outside the channel`);
 });
+test('Olivia and Contestia start and end with low, high, low, high, as in fldigi', () => {
+  const at = (s, from, hz) => { let a = 0, b = 0; for (let i = 0; i < 9600; i++) { a += s[from + i] * Math.cos(2 * Math.PI * hz * i / 48000); b += s[from + i] * Math.sin(2 * Math.PI * hz * i / 48000); } return Math.hypot(a, b) / 4800; };
+  for (const [mode, half] of [['Olivia-8/250', 125], ['Contestia-4/500', 250]]) {
+    const s = make(mode, 1500, 'CQ de N0CALL'), starts = tx.HEAP32[tx._tx_starts(0) >> 2]; assert.equal(starts, 48000);
+    for (const begin of [0, s.length - 48000]) [-1, 1, -1, 1].forEach((side, i) => { const from = begin + i * 12000 + 1200; assert.ok(at(s, from, 1500 + side * half) > .8, `${mode} tone ${i}`); assert.ok(at(s, from, 1500 - side * half) < .05, `${mode} tone ${i}`); });
+  }
+  assert.ok(Math.abs(make('MFSK-16', 1500, 'CQ')[0]) < .01);
+});
 test('refuses what it cannot send', () => { assert.equal(make('Nonsense', 1500, 'x').length, 0); });
 
 // Types a message a few letters at a time while it is on the air, as the app does, and returns the sound the radio would get.

@@ -3,7 +3,7 @@
 // typed while it goes out: the sound not yet played is replaced, and the time allowed grows, up to the operator's limit.
 import * as messages from './messages.js';
 import { MODES, engineName } from './modes.js';
-import { PRACTICE, deafen, rx } from './receiver.js';
+import { PRACTICE, clearMeters, deafen, rx } from './receiver.js';
 import { WIDTH, announces } from './rsid.js';
 import { ask, createStore, settings } from './store.js';
 import { compose, signs } from './wording.js';
@@ -14,7 +14,7 @@ import { txProblem } from '../../rig/bands.js';
  * `sent` how many letters of that are out, `fixed` how many can't be changed any more, `left` the seconds to go, `closed` true
  * once it is too late to add more, `from` the button it was started with, `out` all letters sent so far, callsigns included, and `full` true if what was typed last would pass the time limit.
  */
-const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false, from: '', bare: false, canned: 0, out: 0 };
+const IDLE = { phase: 'idle', to: null, chat: null, typed: '', sent: 0, fixed: 0, left: 0, closed: false, full: false, from: '', bare: false, tail: 'k', canned: 0, out: 0 };
 export const tx = createStore({ ...IDLE, outputs: [], problem: '', stuck: false });
 const set = tx.set;
 
@@ -88,7 +88,7 @@ async function run(mode, hz, width, message, more) {
   const s = settings.get(); if (!s.sendOn) throw new Error('Sending is turned off in Setup');
   const me = now = { why: '', cut: false, pos: 0, limit: s.limit, ...message }; let finished; const over = new Promise(done => { finished = done; });
   me.stop = (why, bad) => { if (me.cut) return; me.cut = true; me.why = why; me.bad = bad; if (me.gain) me.gain.gain.setTargetAtTime(0, me.ctx.currentTime, .003); set({ phase: 'stopping' }); if (me.asked) ask('unkey', why).catch(() => {}); finished(); };
-  set({ ...IDLE, phase: 'starting', problem: '', stuck: false, ...more }); let beat = 0, keyed = false;
+  set({ ...IDLE, phase: 'starting', problem: '', stuck: false, ...more }); let beat = 0, keyed = false; clearMeters();
   try {
     const { sound, seconds, starts } = mode === 'Tune' ? tone(hz, Math.min(60, s.limit)) : await voice.ask({ mode: mode === 'Test' ? mode : engineName(mode), hz, text: me.text, rsid: me.rsid });
     if (!sound) throw new Error(`HFchat can't send ${mode}`);
@@ -150,12 +150,12 @@ rx.watch(() => bandDrive()); settings.watch(() => bandDrive()); bandDrive();
 
 /**
  * Sends what was typed, and saves what went out. Resolves with the text that should stay in the box: '' if all of it was sent.
- * `chat` names the box, so more can be typed there meanwhile; `from` names the button. `canned`: a macro or CQ, sent just as it is, without callsigns around it, and not put back in the box.
+ * `chat` names the box, so more can be typed there meanwhile; `from` names the button. `tail` is how it ends, unless it ends itself. `canned`: a macro or CQ, sent just as it is, without callsigns around it, and not put back in the box.
  */
-export async function send(typed, to, chat, canned = false, from = 'send') {
-  const { mode, hz, call: mine, tail } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare, tail }), first = words(typed); if (!first.text) return typed;
+export async function send(typed, to, chat, canned = false, from = 'send', tail = 'k') {
+  const { mode, hz, call: mine } = settings.get(), t = Date.now(), bare = canned || signs(typed, mine), words = v => compose(v, { to, mine, mode, bare, tail }), first = words(typed); if (!first.text) return typed;
   try {
-    const rsid = announces(settings.get().txid, mode, first.text), r = await run(mode, hz, Math.max(MODES[mode].width, rsid ? WIDTH : 0), { ...first, rsid, typed, compose: words }, { to, chat, typed, from, bare, canned: canned ? typed.length : 0 });
+    const rsid = announces(settings.get().txid, mode, first.text), r = await run(mode, hz, Math.max(MODES[mode].width, rsid ? WIDTH : 0), { ...first, rsid, typed, compose: words }, { to, chat, typed, from, bare, tail, canned: canned ? typed.length : 0 });
     const n = r.done ? r.text.length : r.starts && r.pos ? count(r.starts, r.pos) : 0;
     if (n) await messages.sent({ t, text: r.done ? r.text : `${r.text.slice(0, n)}… (stopped)`, call: to, mode, hz });
     if (r.bad) set({ problem: `${r.why}. The message was cut short.` });

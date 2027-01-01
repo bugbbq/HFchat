@@ -1,4 +1,5 @@
 import { asWritten, check } from './calls.js';
+import { expand } from './macros.js';
 // How a typed message goes out on the air: who it's for and who it's from, in the style each mode's users expect.
 const SWAP = { '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...' };
 // Letter by letter, so that each one sent can be traced back to the one typed.
@@ -22,11 +23,11 @@ export const signs = (typed, mine) => new RegExp(`(^|\\s)((DE|CQ)\\s+${mine}(\\s
 
 /**
  * { text, at }: what goes out, and for each letter of it the place in `typed` it came from (-1 before it, Infinity after).
- * "k", or "btu" if the operator prefers it, means "your turn", unless the text already says it is ending; JTTY marks the end of a message itself. FSQ puts the sender
+ * `tail`, such as "k", tells the other station it is their turn, unless the text already says it is ending; JTTY marks the end of a message itself. FSQ puts the sender
  * first, with a check code, and then who it is for, so that FSQCALL shows the message to that station.
  */
 export function compose(typed, { to = null, mine, mode, bare = signs(typed, mine), tail = 'k' }) {
-  const jtty = mode === 'JTTY', fsq = mode.startsWith('FSQ'), de = capitals(mode) ? 'DE' : 'de', k = ` ${capitals(mode) ? tail.toUpperCase() : tail}`, body = plain(typed, mode); if (!body.text) return { text: '', at: [] };
+  const jtty = mode === 'JTTY', fsq = mode.startsWith('FSQ'), de = capitals(mode) ? 'DE' : 'de', end = plain(tail, mode).text, k = end && ` ${end}`, body = plain(typed, mode); if (!body.text) return { text: '', at: [] };
   if (bare) return body;
   const over = jtty || fsq || /(^|\s)((k|kn|sk|bk|ar|cl)|btu(\s\S+)?)[.!]?$/i.test(body.text);
   const before = fsq ? `${hail(mine)}${to ? asWritten(to) : 'allcall'} ` : to ? `${to} ${de} ${mine} ` : '', after = (to || fsq ? '' : ` ${de} ${mine}`) + (over ? '' : k);
@@ -39,3 +40,5 @@ export function frame(typed, opts) {
 }
 const hail = mine => `${mine.toLowerCase()}:${check(mine.toLowerCase())}`;
 export const cq = (mine, mode) => (mode.startsWith('FSQ') ? `${hail(mine)}cqcqcq` : mode.startsWith('RTTY') ? `CQ CQ CQ DE ${mine} ${mine} ${mine} K` : mode === 'JTTY' ? `CQ ${mine} CQ` : `CQ CQ CQ de ${mine} ${mine} ${mine} pse k`);
+/** How a message to this station ends, from what the operator chose. What isn't known yet, such as a name, is left out with the comma after it. */
+export const ending = (tail, known) => (!known.CALL && /<CALL>/i.test(tail) ? 'k' : expand(tail, known).text.replace(/<[^>]*>[,;:]?\s*/g, '').replace(/\s+/g, ' ').trim());

@@ -7,11 +7,12 @@
 struct Signal { int id; std::string mode; double hz; bool on; double last; std::string fresh; bool changed; double since; bool told = false; };   // told: an RSID has just named it
 
 class Scanner {
-  static constexpr int kFft = 2048, kKeep = 160000, kBins = 768;       // 20 s of sound; up to 3000 Hz
+  static constexpr int kFft = 2048, kKeep = 160000, kMost = 960;       // 20 s of sound; up to 3750 Hz
   static constexpr double kBin = kRate / kFft;
+  int bins = 768;                                                      // up to 3000 Hz, or further if the radio passes more
   struct Trial { std::string mode; double hz, width; std::unique_ptr<Modem> rx; double since; int spot; Signal* sig; double heard; std::string text; bool told = false; };   // told: named by an RSID, but not heard yet
   struct Spot { double hz, until; int kind; }; struct Later { double hz, at; int spot; };
-  std::vector<double> ring = std::vector<double>(kKeep), power = std::vector<double>(kBins), slow = power, base = power;
+  std::vector<double> ring = std::vector<double>(kKeep), power = std::vector<double>(kMost), slow = power, base = power;
   long total = 0; int ids = 0, spots = 0;
   std::vector<Trial> trials; std::vector<Spot> tried; std::vector<Later> later; std::map<int, Signal*> jt;
   jtty::Band band; rsid::Reader announcements;
@@ -38,7 +39,7 @@ class Scanner {
     for (size_t i = 0; i < later.size();) {
       const Later l = later[i]; if (now() < l.at) { i++; continue; } later.erase(later.begin() + long(i));
       if (taken(l.hz - 60, l.hz + 60)) continue;
-      int c = int(l.hz / kBin), a = std::max(26, c - 72), b = std::min(kBins - 1, c + 72); double sum = 0, low = l.hz, high = l.hz, run = 0;
+      int c = int(l.hz / kBin), a = std::max(26, c - 72), b = std::min(bins - 1, c + 72); double sum = 0, low = l.hz, high = l.hz, run = 0;
       double top = 0; for (int j = a; j <= b; j++) top = std::max(top, slow[j] - base[j]); auto over = [&](int j) { return std::max(0.0, std::min(slow[j] - base[j], top * .1)); };   // count strong and weak tones nearly alike
       for (int j = a; j <= b; j++) sum += over(j);
       for (int j = a; j <= b; j++) { double was = run; run += over(j); if (was < .04 * sum && run >= .04 * sum) low = j * kBin; if (was < .96 * sum && run >= .96 * sum) high = j * kBin; }
@@ -59,7 +60,7 @@ class Scanner {
     std::vector<jtty::C> z(kFft);
     for (int i = 0; i < kFft; i++) z[i] = ring[(total - kFft + i) % kKeep] * (.5 - .5 * std::cos(kTwoPi * i / kFft));
     jtty::fft(z.data(), kFft);
-    for (int i = 0; i < kBins; i++) { double p = std::norm(z[i]); power[i] += (p - power[i]) * .25; slow[i] += (p - slow[i]) * .06; }
+    for (int i = 0; i < kMost; i++) { double p = std::norm(z[i]); power[i] += (p - power[i]) * .25; slow[i] += (p - slow[i]) * .06; }
   }
   bool taken(double lo, double hi) const {
     for (auto& s : signals) if (s->mode != "Gone" && now() - s->last < 12 && s->hz + width(s->mode) / 2 > lo && s->hz - width(s->mode) / 2 < hi) return true;
@@ -71,14 +72,18 @@ class Scanner {
   }
   void propose() {
     // When the whole band jumps at once (sound starting, a change of gain), that is noise: learn its level afresh.
-    auto middle = [](const std::vector<double>& p) { std::vector<double> v(p.begin() + 52, p.end() - 20); std::nth_element(v.begin(), v.begin() + long(v.size() / 2), v.end()); return v[v.size() / 2]; };
+    auto middle = [](const std::vector<double>& p) { std::vector<double> v(p.begin() + 52, p.begin() + 748); std::nth_element(v.begin(), v.begin() + long(v.size() / 2), v.end()); return v[v.size() / 2]; };
     if (middle(power) > 2.5 * middle(slow) + 1e-9) { slow = power; tried.clear(); settle = now() + .7; }
     if (now() < settle) return;
+    // How far up the radio's filter goes. Past it there is next to nothing, and an edge there would look like a signal.
+    for (const double least = middle(slow) * .2; bins < kMost; bins += 16) { double e = 0; for (int i = 0; i < 24; i++) e += slow[size_t(std::min(kMost - 1, bins + i))] / 24; if (e < least) break; }
+    while (bins > 768) { double e = 0; for (int i = 1; i <= 16; i++) e += slow[size_t(bins - i)] / 16; if (e >= middle(slow) * .1) break; bins -= 16; }
+    band.high = std::min(3600., bins * kBin - 100);
     // The local noise level: the quieter part of what is within 400 Hz.
-    for (int i = 0; i < kBins; i += 16) {
-      int a = std::max(26, i - 100), b = std::min(kBins - 1, i + 100); if (b <= a) continue;
+    for (int i = 0; i < bins; i += 16) {
+      int a = std::max(26, i - 100), b = std::min(bins - 1, i + 100); if (b <= a) continue;
       std::vector<double> v(slow.begin() + a, slow.begin() + b); std::nth_element(v.begin(), v.begin() + long(v.size() / 4), v.end());
-      for (int j = i; j < std::min(kBins, i + 16); j++) base[j] = v[v.size() / 4] * 1.12 + 1e-12;
+      for (int j = i; j < std::min(bins, i + 16); j++) base[j] = v[v.size() / 4] * 1.12 + 1e-12;
     }
     int busy[4] = {}; std::vector<int> open;
     for (auto& t : trials) if (!t.sig && std::find(open.begin(), open.end(), t.spot) == open.end()) { open.push_back(t.spot); busy[kind(t.mode)]++; }
@@ -88,7 +93,7 @@ class Scanner {
     struct Peak { double level, hz; };
     auto pick = [&](int half, int step, double need, const std::vector<double>& from) {
       std::vector<Peak> out;
-      for (int c = std::max(half, 52); c < kBins - half; c += step) {
+      for (int c = std::max(half, 52); c < bins - half; c += step) {
         double e = 0, at = 0; for (int i = c - half; i <= c + half; i++) { double p = from[i] / base[i]; e += p; at += std::max(0.0, p - 1) * i; }
         double excess = 0; for (int i = c - half; i <= c + half; i++) excess += std::max(0.0, from[i] / base[i] - 1);
         double level = e / (2 * half + 1);
@@ -105,8 +110,8 @@ class Scanner {
       if (narrow >= 8) break;
       if (recent(p.hz, Narrow, 40) || taken(p.hz - 10, p.hz + 10)) continue;
       // The edges of a strong signal look like weaker copies of it on either side.
-      int at = int(p.hz / kBin); double here = 0; bool edge = false; for (int i = std::max(0, at - 4); i <= std::min(kBins - 1, at + 4); i++) here = std::max(here, power[i]);
-      for (int i = std::max(0, at - 32); i <= std::min(kBins - 1, at + 32); i++) edge |= std::abs(i - at) > 5 && power[i] > here * (std::abs(i - at) < 12 ? 4 : 30);
+      int at = int(p.hz / kBin); double here = 0; bool edge = false; for (int i = std::max(0, at - 4); i <= std::min(bins - 1, at + 4); i++) here = std::max(here, power[i]);
+      for (int i = std::max(0, at - 32); i <= std::min(bins - 1, at + 32); i++) edge |= std::abs(i - at) > 5 && power[i] > here * (std::abs(i - at) < 12 ? 4 : 30);
       if (edge) continue;
       ++spots; start("PSK31", p.hz, spots, 3);
       // An idling PSK63 signal is two steady tones, so the peak may be either edge of it.
@@ -129,16 +134,16 @@ class Scanner {
       if (busy[Small] >= 2) break;
       if (recent(p.hz, Small, 60) || taken(p.hz - 40, p.hz + 40)) continue;
       // It has to end where a signal of this width does.
-      int c = int(p.hz / kBin); double in = 0, left = 0, right = 0; for (int i = -14; i <= 14; i++) in += slow[std::clamp(c + i, 0, kBins - 1)] / 29; for (int i = 22; i < 30; i++) { left += slow[std::max(0, c - i)] / 8; right += slow[std::min(kBins - 1, c + i)] / 8; }
+      int c = int(p.hz / kBin); double in = 0, left = 0, right = 0; for (int i = -14; i <= 14; i++) in += slow[std::clamp(c + i, 0, bins - 1)] / 29; for (int i = 22; i < 30; i++) { left += slow[std::max(0, c - i)] / 8; right += slow[std::min(bins - 1, c + i)] / 8; }
       if (std::max(left, right) - base[c] > .4 * (in - base[c])) continue;
       begin(Small, p.hz, 18); return;
     }
     // A signal 1000 Hz wide fills everything the noise level is taken from nearby, so here that comes from the whole passband.
     if (busy[Broad] >= 1) return;
-    std::vector<double> even(kBins), v(slow.begin() + 80, slow.begin() + 690); std::nth_element(v.begin(), v.begin() + long(v.size() / 5), v.end()); const double quiet = v[v.size() / 5] * 1.15 + 1e-12;
-    for (int i = 40; i < kBins - 12; i++) { std::vector<double> near(slow.begin() + i - 12, slow.begin() + i + 13); std::nth_element(near.begin(), near.begin() + 8, near.end()); even[i] = near[8]; }
-    for (int i = 40; i < kBins; i++) {
-      int a = i, gap = 0, b = i; for (; i < kBins && gap < 14; i++) if (even[i] > 1.4 * quiet) { gap = 0; b = i; } else gap++;
+    std::vector<double> even(bins), v(slow.begin() + 80, slow.begin() + 690); std::nth_element(v.begin(), v.begin() + long(v.size() / 5), v.end()); const double quiet = v[v.size() / 5] * 1.15 + 1e-12;
+    for (int i = 40; i < bins - 12; i++) { std::vector<double> near(slow.begin() + i - 12, slow.begin() + i + 13); std::nth_element(near.begin(), near.begin() + 8, near.end()); even[i] = near[8]; }
+    for (int i = 40; i < bins; i++) {
+      int a = i, gap = 0, b = i; for (; i < bins && gap < 14; i++) if (even[i] > 1.4 * quiet) { gap = 0; b = i; } else gap++;
       double lo = a * kBin, hi = b * kBin, hz = (lo + hi) / 2; if (hi - lo < 750 || hi - lo > 1250 || recent(hz, Broad, 200) || taken(hz - 200, hz + 200)) continue;
       begin(Broad, hz, 12); return;
     }
@@ -155,13 +160,17 @@ class Scanner {
     // Two narrow signals side by side can pass for one PSK125 signal that sends only spaces.
     if (t.mode == "PSK125" && std::count_if(t.text.begin(), t.text.end(), [](unsigned char c) { return isalnum(c); }) < 15) return 0;
     if (t.mode == "PSK63" && t.rx->sure() >= 1) {                      // the middle of a PSK125 signal reads as PSK63
-      double in = 0, out = 0; int c = int(std::lround(t.rx->tuned() / kBin)); for (int i = 1; i < 26; i++) for (int j : {c - i, c + i}) if (j > 0 && j < kBins) (i * kBin < 47 ? in : out) += std::max(0.0, power[j] - base[j]);
+      double in = 0, out = 0; int c = int(std::lround(t.rx->tuned() / kBin)); for (int i = 1; i < 26; i++) for (int j : {c - i, c + i}) if (j > 0 && j < bins) (i * kBin < 47 ? in : out) += std::max(0.0, power[j] - base[j]);
       if (out > .08 * in) return 0;
     }
     if (rtty(t.mode)) {                                                // one tone of an RTTY signal can pass for either tone of another
-      auto tone = [&](double hz) { double e = 0; int c = int(std::lround(hz / kBin)); for (int i = c - 5; i <= c + 5; i++) if (i > 0 && i < kBins) e += std::max(0.0, slow[i] - base[i]); return e; };
+      auto tone = [&](double hz) { double e = 0; int c = int(std::lround(hz / kBin)); for (int i = c - 5; i <= c + 5; i++) if (i > 0 && i < bins) e += std::max(0.0, slow[i] - base[i]); return e; };
       const double low = tone(t.rx->tuned() - 85), high = tone(t.rx->tuned() + 85);
       if (std::min(low, high) < .06 * std::max(low, high)) return 0;
+    }
+    if (t.mode.find('/') != std::string::npos) {                       // Olivia and Contestia turn into other letters when heard half a signal too high or low
+      const double hz = t.rx->tuned(), q = t.width / 4; auto part = [&](double from) { double e = 0; int a = std::max(1, int((hz + from) / kBin)), b = std::min(bins - 1, int((hz + from + q) / kBin)); for (int i = a; i <= b; i++) e += std::max(0.0, slow[i] - base[i]); return e; };
+      for (int s : {-1, 1}) { auto at = [&](int n) { return part(s > 0 ? n * q : -(n + 1) * q); }; if (at(2) > .3 * at(1) && at(-2) < .1 * at(1)) return 0; }   // it goes on beyond one edge, and doesn't reach the other
     }
     // THOR sends the very same tones. Its error correction tells which it is.
     if (t.mode[0] == 'D') for (auto& o : trials) if (o.spot == t.spot && o.mode[0] == 'T' && o.mode.substr(4) == t.mode.substr(8) && o.rx->sure() > .4) return 0;
@@ -177,7 +186,7 @@ class Scanner {
       // A receiver beside a strong PSK signal can read it too, but there one half of the passband is far stronger.
       if (!wide(t.mode) && !rtty(t.mode)) {
         int c = int(std::lround(hz / kBin)), n = int(t.width / 2 / kBin); double left = 0, right = 0;
-        for (int i = 1; i <= n; i++) { left += power[std::max(0, c - i)]; right += power[std::min(kBins - 1, c + i)]; }
+        for (int i = 1; i <= n; i++) { left += power[std::max(0, c - i)]; right += power[std::min(bins - 1, c + i)]; }
         if (std::max(left, right) > 8 * std::min(left, right)) continue;
       }
       over.push_back(t.spot);

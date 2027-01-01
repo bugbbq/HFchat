@@ -11,20 +11,22 @@ const ASK = Object.freeze({
   freq: '+f',
   mode: '+m',
   keyed: '+t',            // is the radio transmitting? Asked only before tuning
+  level: '+l',            // the radio's meters. Asked only while HFchat is sending
 });
 
 /**
  * Emits 'change' with { status, message, freq, band, mode, passband } whenever any of them changes.
  * status: 'connecting' | 'connected' | 'no-radio' (rigctld is there, the radio is not answering) | 'offline'
+ * 'meters' comes with { swr, alc } while meters(true) holds: the SWR, and the ALC from 0 to 1, or null for one this radio or program doesn't give.
  * freq is in Hz. The radio values are null unless status is 'connected', so old readings never look current.
  */
 export class Rig extends EventEmitter {
-  #sock = null; #timer = null; #running = false; #buf = ''; #wait = null; #last = ''; #job = null; #wake = null;
+  #sock = null; #timer = null; #running = false; #buf = ''; #wait = null; #last = ''; #job = null; #wake = null; #metering = false;
   state = { status: 'offline', message: 'Not started', freq: null, band: null, mode: null, passband: null };
 
-  constructor({ host = '127.0.0.1', port = 4532, pollMs = 1000, retryMs = 3000, timeoutMs = 10000 } = {}) {
+  constructor({ host = '127.0.0.1', port = 4532, pollMs = 1000, retryMs = 3000, timeoutMs = 10000, meterMs = 400 } = {}) {
     super();
-    Object.assign(this, { host, port: Number(port), pollMs, retryMs, timeoutMs });
+    Object.assign(this, { host, port: Number(port), pollMs, retryMs, timeoutMs, meterMs });
     if (!Number.isInteger(this.port) || this.port < 1 || this.port > 65535) throw new Error(`"${port}" is not a valid port number`);
   }
 
@@ -84,6 +86,7 @@ export class Rig extends EventEmitter {
     // Older versions answer "0", newer ones "ChkVFO: 0"; a refusal means the option does not exist.
     const v = await this.#ask(ASK.vfoMode, /^(?:ChkVFO:\s*)?([01])\s*$/m);
     const vfo = v.match?.[1] === '1' ? ' currVFO' : '';
+    const deaf = new Set();                                     // meters that failed once. Trying again could hold up the command to stop sending.
     while (sock === this.#sock) {
       if (this.#job) await this.#move(vfo);
       const f = await this.#ask(ASK.freq + vfo, /^Frequency:\s*(\d+)[^\n]*\n(?:[^\n]*\n)*?RPRT 0\s*$/m);
@@ -94,8 +97,23 @@ export class Rig extends EventEmitter {
       } else {
         this.#set('no-radio', `rigctld is running, but the radio isn't answering (Hamlib error ${(f.match ? m : f).error}). Is it on and plugged in?`);
       }
-      if (!this.#job) await new Promise(r => { this.#wake = r; this.#timer = setTimeout(r, this.pollMs); });
+      for (const until = Date.now() + this.pollMs; sock === this.#sock && !this.#job && Date.now() < until;) {
+        if (this.#metering) await this.#look(vfo, deaf);
+        if (!this.#job) await new Promise(r => { this.#wake = r; this.#timer = setTimeout(r, Math.max(0, this.#metering ? this.meterMs : until - Date.now())); });
+      }
     }
+  }
+
+  /** Starts or stops reading the radio's meters. */
+  meters(on) { if (this.#metering === on) return; this.#metering = on; clearTimeout(this.#timer); this.#wake?.(); }
+  async #look(vfo, deaf) {
+    const now = { swr: null, alc: null };
+    for (const k of ['swr', 'alc']) {
+      if (deaf.has(k) || !this.#metering) continue;
+      const r = await this.#ask(`${ASK.level}${vfo} ${k.toUpperCase()}`, /^get_level:[^\n]*\n(?:Level Value:\s*)?(-?\d+(?:\.\d+)?)\s*\n(?:[^\n]*\n)*?RPRT 0\s*$/m), v = r.match && Number(r.match[1]);
+      if (r.match) now[k] = k === 'swr' ? Math.max(1, v) : Math.max(0, Math.min(1, v)); else deaf.add(k);
+    }
+    if (this.#metering) this.emit('meters', now);
   }
 
   /** Moves the radio to freq (Hz) and mode (a Hamlib name such as PKTUSB). Never while it is transmitting. */

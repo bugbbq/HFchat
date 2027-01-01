@@ -27,6 +27,8 @@ HFchat watches the whole passband at once. It works out the mode of each signal,
 - **See who wants to talk.** **On the band** sorts stations into those calling you, those calling CQ, and those already in conversation.
 - **It reads and sends RSID,** the short burst many programs use to announce their mode. You choose when to send one, and whether HFchat follows the ones it hears.
 - **Scroll to tune.** The mouse wheel moves along the waterfall, in steps you choose.
+- **AFC** stays with a signal that drifts, and finds one close to where you tune.
+- **Wider or more sensitive.** The button at the waterfall's top right shows up to 4 kHz, and brings out weaker signals.
 
 ## See who else is on
 
@@ -140,7 +142,7 @@ In **Setup > Radio and sound**, under **Who connects to the radio?**:
 
 1. Connect a dummy load, and turn the radio's power down. Put the radio in DATA-U.
 2. In **Setup > Transmit**, turn on **Let HFchat transmit** and choose the sound output to the radio.
-3. Press **Send test**. Raise the sound level until the radio's ALC meter just begins to move, then back it off a little.
+3. Press **Send test**. Raise the sound level until the radio's ALC meter just begins to move, then back it off a little. HFchat shows the ALC and the SWR at the top while you send, if your radio gives them.
 4. Open a chat, type a message and press Enter. HFchat adds both callsigns, except to macros, which go out just as written. The letters are marked as they go out, and you can
    keep typing: the transmission ends when it reaches the end of what you typed, or your time limit.
 
@@ -149,11 +151,11 @@ radio, or if it crashes. As a last safeguard, set the radio's own transmit time-
 and HFchat says it refused to transmit, add `-P RIG` to the command that starts it.
 
 **Macros and controls**, under the message box, has your macros, the sound level, a **Tune** button that sends a steady tone for up to a
-minute, and the squelch. Tick **Save per band and mode** to give every mode on every band a sound level of its own. Choose whether your messages end with **K** or **BTU**. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
+minute, and the squelch. Tick **Save per band and mode** to give every mode on every band a sound level of its own. **End messages with** sets how your messages end: k, btu, both callsigns, nothing, or an ending of your own. Click a macro to send it, right-click to change it. The variables, such as `<CALL>` and `<MYNAME>`, are named as in fldigi.
 
 ## When copy is poor
 
-**Signal**, beside the mode, is the signal-to-noise ratio in dB, with the noise taken in 2500 Hz as in WSJT-X. The **SNR** macro sends it. **RST** beside it is an estimate: readability from how many letters are clear, strength from the dB. The tone isn't
+**Signal**, beside the mode, is the signal-to-noise ratio in dB, much as fldigi shows it. **Setup > Signals** can change that to the noise in 2500 Hz, as in WSJT-X, which is the same scale for every mode. The **SNR** macro sends it. **RST** beside it is an estimate: readability from how many letters are clear, strength from the dB. The tone isn't
 measured, so it is always 9. The **Report** macro and the contact log use this estimate until you give a report of your own.
 
 Letters that may be wrong are faded, with a dotted line under them. The **squelch** sets how good a signal must be before its text shows:

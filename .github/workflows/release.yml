@@ -78,9 +78,9 @@ jobs:
         run: |
           mkdir -p dist/out && cd dist            # Windows holds on to the folder for a moment after the app has closed
           case "${{ matrix.platform }}" in
-            win32) for i in 1 2 3 4 5 6 7 8 9 10; do mv HFchat-win32-x64 HFchat && break; sleep 3; done; [ -d HFchat ] || { tasklist; exit 1; }; 7z a -bso0 "out/$NAME.zip" HFchat ;;
+            win32) for i in 1 2 3 4 5 6 7 8 9 10; do mv HFchat-win32-x64 HFchat && break; sleep 3; done; [ -d HFchat ] || { tasklist; exit 1; }; 7z a -bso0 -mx=9 "out/$NAME.zip" HFchat ;;
             darwin) ditto -c -k --keepParent "HFchat-darwin-${{ matrix.arch }}/HFchat.app" "out/$NAME.zip" ;;
-            *) (cd .. && node app/deb.js) && mv *.deb out/ && mv HFchat-linux-x64 HFchat && tar czf "out/$NAME.tar.gz" HFchat ;;
+            *) (cd .. && node app/deb.js) && mv *.deb out/ && mv HFchat-linux-x64 HFchat && tar c HFchat | gzip -9 > "out/$NAME.tar.gz" ;;
           esac
       - uses: actions/upload-artifact@v4
         if: needs.version.outputs.fresh == 'true'
@@ -111,7 +111,7 @@ jobs:
         run: |
           awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          name=$(sed -n 's/^\*\*\(The .* release\)\.\*\*.*/: \1/p' notes.md | head -1)     # "**The ... release.**" at the start of a version names it
+          name=$(grep -m1 . notes.md | sed -n 's/^\*\*\([^*]*\)\.\*\*.*/: \1/p')     # a version that starts with "**...**" is named so
           printf '\n' >> notes.md && sed -n '/^<!-- downloads -->/,$p' .github/downloads.md | tail -n +2 >> notes.md
           rm -rf out/picture-*
           # Hamlib's licenses ask for its source to be where the program is. Same file and hash as in app/hamlib.js.

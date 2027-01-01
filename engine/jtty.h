@@ -113,9 +113,12 @@ inline bool correct(const Metric& m, uint64_t& frame, std::array<int, kData>& to
 inline void fft(C* x, int n) {
   for (int i = 1, j = 0; i < n; i++) { int b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) std::swap(x[i], x[j]); }
   for (int len = 2; len <= n; len <<= 1) {
-    static thread_local std::vector<C> w; w.resize(len / 2);
-    for (int i = 0; i < len / 2; i++) w[i] = std::polar(1.0, -kTwoPi * i / len);
-    for (int i = 0; i < n; i += len) for (int k = 0; k < len / 2; k++) { C a = x[i + k], b = x[i + k + len / 2] * w[k]; x[i + k] = a + b; x[i + k + len / 2] = a - b; }
+    static thread_local std::vector<C> turns[32]; std::vector<C>& w = turns[__builtin_ctz(unsigned(len))];   // worked out once for each length
+    if (w.empty()) for (int i = 0; i < len / 2; i++) w.push_back(std::polar(1.0, -kTwoPi * i / len));
+    for (int i = 0; i < n; i += len) for (int k = 0; k < len / 2; k++) {
+      const C a = x[i + k], c = x[i + k + len / 2], b(c.real() * w[k].real() - c.imag() * w[k].imag(), c.real() * w[k].imag() + c.imag() * w[k].real());
+      x[i + k] = a + b; x[i + k + len / 2] = a - b;
+    }
   }
 }
 
@@ -123,7 +126,7 @@ inline void fft(C* x, int n) {
 struct Message { int id; double hz, last; std::string text; bool open, plain; };
 
 class Band {
-  static constexpr int kBins = 384, kStep = 118, kRows = 1024;         // up to 3000 Hz; a quarter frame of hops
+  static constexpr int kBins = 480, kStep = 118, kRows = 1024;         // up to 3750 Hz; a quarter frame of hops
   std::vector<float> rows = std::vector<float>(kRows * kBins);
   std::vector<double> audio; long base = 0, row = 0, next = 0;         // audio[0] is sample `base`
   int ids = 0;
@@ -141,13 +144,15 @@ class Band {
       p[0] = q[0] = 0; row += 2;
     }
   }
-  // Strength and phase of each tone in each symbol, all against one steady carrier at the lowest tone.
-  void phasors(long start, double f0, int symbols, C out[][4]) {
+  // Strength and phase of each tone in each symbol, all against one steady carrier at the lowest tone. `sync`: only the tone that belongs there.
+  void phasors(long start, double f0, int symbols, C out[][4], bool sync = false) {
     for (int s = 0; s < symbols; s++) for (int k = 0; k < 4; k++) {
+      if (sync && k != SYNC[s]) continue;
       double f = f0 + k * kSpacing; long t = start + s * kSym;
-      C step = std::polar(1.0, -kTwoPi * f / kRate), w = std::polar(1.0, std::fmod(-kTwoPi * f0 / kRate * double(s * kSym), kTwoPi)), sum = 0;
-      for (int i = 0; i < kSym; i++) { long j = t + i - base; if (j >= 0 && j < long(audio.size())) sum += audio[j] * w; w *= step; }
-      out[s][k] = sum;
+      C step = std::polar(1.0, -kTwoPi * f / kRate), w = std::polar(1.0, std::fmod(-kTwoPi * f0 / kRate * double(s * kSym), kTwoPi));
+      double x = w.real(), y = w.imag(), re = 0, im = 0; const double c = step.real(), d = step.imag();
+      for (int i = 0; i < kSym; i++) { long j = t + i - base; if (j >= 0 && j < long(audio.size())) { re += audio[j] * x; im += audio[j] * y; } const double nx = x * c - y * d; y = x * d + y * c; x = nx; }
+      out[s][k] = C(re, im);
     }
   }
   static double coherent(const C p[][4], double df) {
@@ -159,7 +164,7 @@ class Band {
     for (int pass = 0, span = 32, step = 8; pass < 2; pass++, span = 6, step = 2) {
       long mid = bestT; if (pass) { f0 += bestDf; bestDf = 0; best = 0; }
       for (long t = mid - span; t <= mid + span; t += step) {
-        phasors(t, f0, kSync, p);
+        phasors(t, f0, kSync, p, true);
         for (double df = -4; df <= 4; df += .5) { double v = coherent(p, df); if (v > best) { best = v; bestT = t; bestDf = df; } }
       }
     }

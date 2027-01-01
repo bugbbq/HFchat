@@ -15,6 +15,8 @@ const [out] = await packager({
 // The other languages only translate the browser engine's own menus, which HFchat does not show.
 const locales = path.join(out, 'locales');
 if (platform !== 'darwin') for (const f of readdirSync(locales)) if (!f.startsWith('en-US')) rmSync(path.join(locales, f));
+// Chromium brings this only for WebGPU, which HFchat doesn't use, and it is a tenth of the download.
+if (platform === 'win32') rmSync(path.join(out, 'dxcompiler.dll'));
 await addHamlib(path.join(out, platform === 'darwin' ? 'HFchat.app/Contents/Resources' : 'resources', 'hamlib'), platform, arch);
 // Macs with Apple chips run nothing unsigned. This signature names nobody, so macOS still asks before the first start.
 if (platform === 'darwin' && process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', path.join(out, 'HFchat.app')], { stdio: 'inherit' });

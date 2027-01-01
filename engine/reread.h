@@ -17,18 +17,23 @@ class Reread {
   static double lnI0(double x) { return x < 3 ? std::log1p(x * x / 4 * (1 + x * x / 16 * (1 + x * x / 36 * (1 + x * x / 64)))) : x - .5 * std::log(2 * M_PI * x) + std::log1p(1 / (8 * x)); }
   static void walsh(double* a, int n) { for (int h = 1; h < n; h *= 2) for (int i = 0; i < n; i += 2 * h) for (int j = i; j < i + h; j++) { double x = a[j], y = a[j + h]; a[j] = x + y; a[j + h] = x - y; } }
   static void signs(double* a, int n) { for (int i = 1; i < n; i++) if (__builtin_popcount(i) & 1) a[i] = -a[i]; }   // as FHT() in pj_fht.h numbers them
-  // Energy of every tone in every symbol of the block whose last symbol ends at sample `end`.
+  // Energy of every tone in every symbol of the block whose last symbol ends at sample `end`. The window is the same on both sides of
+  // its middle, so each pair of samples there is added up once for all tones, which halves the work.
   template <class H> void measure(const H& at, int64_t end, double bin, V& e) const {
-    e.assign(symbols * tones, 0);
-    std::vector<float> x(len);
-    std::vector<std::complex<float>> tw(len);
+    e.assign(symbols * tones, 0); const int half = len / 2;
+    V even(symbols * half), odd(symbols * half), co(half), si(half);
+    for (int k = 0; k < symbols; k++) {
+      const float* a = at(end - int64_t(symbols - 1 - k) * sep - len); if (!a) continue;
+      float *u = &even[k * half], *v = &odd[k * half]; u[0] = a[half] * window[half];
+      for (int i = 1; i < half; i++) { const float x = a[half + i] * window[half + i], y = a[half - i] * window[half - i]; u[i] = x + y; v[i] = x - y; }
+    }
     for (int f = 0; f < tones; f++) {
-      double w = 2 * M_PI * (bin + 2 * f) / len; std::complex<double> r = std::polar(1.0, w), p = 1;
-      for (int i = 0; i < len; i++) { tw[i] = std::complex<float>(p) * window[i]; p *= r; }
+      const double w = 2 * M_PI * (bin + 2 * f) / len; const std::complex<double> r = std::polar(1.0, w); std::complex<double> p = 1;
+      for (int i = 0; i < half; i++) { co[i] = float(p.real()); si[i] = float(p.imag()); p *= r; }
       for (int k = 0; k < symbols; k++) {
-        const int64_t from = end - int64_t(symbols - 1 - k) * sep - len; const float* a = at(from);
-        float re = 0, im = 0; if (a) for (int i = 0; i < len; i++) { re += a[i] * tw[i].real(); im += a[i] * tw[i].imag(); }
-        e[k * tones + f] = re * re + im * im;
+        const float *u = &even[k * half], *v = &odd[k * half]; float re[4] = {}, im[4] = {};
+        for (int i = 0; i + 3 < half; i += 4) for (int j = 0; j < 4; j++) { re[j] += u[i + j] * co[i + j]; im[j] += v[i + j] * si[i + j]; }
+        const float x = re[0] + re[1] + re[2] + re[3], y = im[0] + im[1] + im[2] + im[3]; e[k * tones + f] = x * x + y * y;
       }
     }
   }

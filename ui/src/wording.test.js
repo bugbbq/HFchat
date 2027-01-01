@@ -34,3 +34,9 @@ test('"btu" in place of "k"', () => {
   for (const end of ['73 sk', 'over k', 'back btu', 'btu Zach']) assert.equal(t(end), `W4XAB de K1ABC ${end}`);
   assert.equal(around('hello', { ...o, mode: 'PSK31' }).after, ' btu');
 });
+test('the ending the operator chose', async () => {
+  const { ending } = await import('./wording.js'), known = { CALL: 'W4XAB', MYCALL: 'K1ABC', NAME: 'Ruth' }, both = '<CALL> de <MYCALL> k', out = (tail, mode = 'PSK31') => compose('Hi', { to: 'W4XAB', mine: 'K1ABC', mode, tail }).text;
+  assert.equal(out(ending(both, known)), 'W4XAB de K1ABC Hi W4XAB de K1ABC k'); assert.equal(out(ending(both, known), 'RTTY 45'), 'W4XAB DE K1ABC HI W4XAB DE K1ABC K'); assert.equal(out(''), 'W4XAB de K1ABC Hi'); assert.equal(out(ending(both, known), 'JTTY'), 'W4XAB DE K1ABC HI');
+  assert.equal(ending('<NAME>, back to you. <CALL> de <MYCALL> kn', known), 'Ruth, back to you. W4XAB de K1ABC kn'); assert.equal(ending('<NAME>, back to you. <CALL> de <MYCALL> kn', { ...known, NAME: undefined }), 'back to you. W4XAB de K1ABC kn');
+  assert.equal(ending(both, { MYCALL: 'K1ABC' }), 'k');
+});

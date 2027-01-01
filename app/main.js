@@ -34,7 +34,7 @@ app.commandLine.appendSwitch('disable-component-update');  // no downloads in th
 
 let win = null, rig = null, store = null, updater = null;
 const hamlib = program(process.resourcesPath), server = new RadioServer(hamlib, state => { trouble = state.why ?? ''; if (rig) tell(rig.state); }); let trouble = '', own = false;
-const tx = new Transmitter(state => { if (win && !win.isDestroyed()) win.webContents.send('tx', state); });
+const tx = new Transmitter(state => { if ('on' in state || state.off) rig?.meters(!!state.on); if (win && !win.isDestroyed()) win.webContents.send('tx', state); });
 async function transmit({ hz, width, seconds, longest } = {}) {
   const problem = txProblem(rig?.state, Number(hz), Number(width)); if (problem) throw new Error(problem);
   await tx.key({ host: rig.host, port: rig.port }, Number(seconds), Number(longest) || undefined);
@@ -48,7 +48,7 @@ ipcMain.on('rig', (event, { host, port, radio } = {}) => {
   try {
     if (radio) { host = '127.0.0.1'; port = radio.port; server.start(radio).catch(e => { trouble = e.message; if (rig) tell(rig.state); }); } else server.stop();
     rig = new Rig({ host: String(host), port, retryMs: own ? 700 : 3000 });
-    rig.on('change', tell);
+    rig.on('change', tell); rig.on('meters', m => { if (win && !win.isDestroyed()) win.webContents.send('meters', m); });
     rig.start();
   } catch (e) { own = false; tell({ status: 'offline', message: e.message, freq: null, band: null, mode: null, passband: null }); }
 });

@@ -37,9 +37,10 @@ struct Found { const char* mode; double hz; };
 /** Watches the whole passband. It measures every tone four times per symbol and at three tunings per tone. */
 class Reader {
   static constexpr int kFft = 2048, kWindow = 743, kHops = 4, kFine = 3, kReach = kHops * (kSymbols - 1) + 1, kAllowed = 3;
-  static constexpr double kGrid = kStep / kFine, kFrom = 150, kTo = 3050;
+  static constexpr double kGrid = kStep / kFine, kFrom = 150, kTo = 3750;
   const int places = int((kTo - kFrom) / kGrid), starts = places - (kTones - 1) * kFine;
   std::vector<std::array<uint8_t, kSymbols>> codes; std::vector<double> buf = std::vector<double>(kFft); long total = 0, hops = 0;
+  using Set = std::array<uint64_t, 2>; std::array<std::array<Set, kTones>, kSymbols> having{}; uint64_t last = 0;   // the modes with this tone in this place, one bit each
   std::vector<uint8_t> loudest; std::vector<float> share;                       // by hop and lowest tone: which of the 16 is strongest, and how much of the power it has
   struct Best { double score = 0, hz = 0; int mode = 0; long hop = 0; }; std::vector<Best> open;
   void measure(std::vector<Found>& found) {
@@ -51,10 +52,15 @@ class Reader {
     for (int s = 0; s < starts; s++) { float top = 0, sum = 1e-20f; int which = 0; for (int t = 0; t < kTones; t++) { float v = p[size_t(s + t * kFine)]; sum += v; if (v > top) { top = v; which = t; } } loudest[row + size_t(s)] = uint8_t(which); share[row + size_t(s)] = top / sum; }
     hops++; if (hops < kReach) return;
     for (int s = 0; s < starts; s++) {
-      uint8_t seen[kSymbols]; for (int k = 0; k < kSymbols; k++) seen[k] = loudest[size_t((hops - kReach + k * kHops) % kReach) * size_t(starts) + size_t(s)];
+      // Counts the wrong tones of all modes side by side, one bit for each mode, up to four: most places match none.
+      uint8_t seen[kSymbols]; Set one{}, two{}, over{};
+      for (int k = 0; k < kSymbols; k++) {
+        seen[k] = loudest[size_t((hops - kReach + k * kHops) % kReach) * size_t(starts) + size_t(s)];
+        for (int h = 0; h < 2; h++) { const uint64_t wrong = ~having[size_t(k)][seen[k]][size_t(h)], carry = one[size_t(h)] & wrong; one[size_t(h)] ^= wrong; over[size_t(h)] |= two[size_t(h)] & carry; two[size_t(h)] ^= carry; }
+      }
+      if (!(~over[0] | (~over[1] & last))) continue;
       for (size_t m = 0; m < codes.size(); m++) {
-        int wrong = 0; for (int k = 0; k < kSymbols && wrong <= kAllowed; k++) wrong += seen[k] != codes[m][size_t(k)];
-        if (wrong > kAllowed) continue;
+        if (over[m / 64] >> (m % 64) & 1) continue;
         double score = 0; for (int k = 0; k < kSymbols; k++) if (seen[k] == codes[m][size_t(k)]) score += share[size_t((hops - kReach + k * kHops) % kReach) * size_t(starts) + size_t(s)];
         const double hz = kFrom + (s + kMiddle * kFine) * kGrid; Best* b = nullptr; for (Best& o : open) if (std::fabs(o.hz - hz) < 40) b = &o;
         if (!b) { open.push_back({}); b = &open.back(); b->hop = hops; } if (score > b->score) { b->score = score; b->hz = hz; b->mode = int(m); }
@@ -64,7 +70,8 @@ class Reader {
     for (size_t i = 0; i < open.size();) if (hops - open[i].hop > kHops) { found.push_back({modes()[size_t(open[i].mode)].name, open[i].hz}); open.erase(open.begin() + long(i)); } else i++;
   }
  public:
-  Reader() { for (const Mode& m : modes()) codes.push_back(tonesOf(m.number)); loudest.resize(size_t(kReach) * size_t(starts)); share.resize(loudest.size()); }
+  Reader() { for (const Mode& m : modes()) codes.push_back(tonesOf(m.number)); static_assert(kAllowed == 3); for (size_t m = 0; m < codes.size(); m++) { for (size_t k = 0; k < kSymbols; k++) having[k][codes[m][k]][m / 64] |= 1ull << (m % 64); if (m >= 64) last |= 1ull << (m % 64); }
+    loudest.resize(size_t(kReach) * size_t(starts)); share.resize(loudest.size()); }
   std::vector<Found> feed(const double* x, size_t n) {
     std::vector<Found> found;
     for (size_t i = 0; i < n; i++) { buf[size_t(total++ % kFft)] = x[i]; if (total >= kFft && total * kHops / kWindow != (total - 1) * kHops / kWindow) measure(found); }

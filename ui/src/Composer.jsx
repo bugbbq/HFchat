@@ -13,10 +13,11 @@ import { fail } from './notes.jsx';
 import { backTo, pick, rx, select } from './receiver.js';
 import { report, reportHere } from './report.js';
 import { drafts } from './respond.js';
+import { onShow } from './decibels.js';
 import { details, sessions } from './sessions.js';
 import { ask, settings, useStore } from './store.js';
 import { blocked, clock, measure, send, stop, tx, type } from './transmit.js';
-import { compose, cq, frame } from './wording.js';
+import { compose, cq, ending, frame } from './wording.js';
 
 const StopButton = props => { const phase = useStore(tx, s => s.phase); return <Button color="red" leftSection={<IconPlayerStopFilled size={16} />} onClick={stop} disabled={phase === 'stopping'} {...props}>Stop</Button>; };
 
@@ -56,8 +57,8 @@ const filled = new Map(), OURS = { MYNAME: 'name', MYQTH: 'qth', MYLOC: 'grid', 
 let version = ''; ask('version').then(v => { version = v; });
 /** The strength of the last thing heard: from this station lately, or on the tuned signal. */
 function heardAt(to, thread) {
-  const { live } = chat.get(), last = !to ? rx.get().last : [...thread, ...(live?.call === to ? [live] : [])].filter(m => !m.me && Number.isFinite(m.snr) && m.t > Date.now() - 1800000).at(-1)?.snr;
-  return Number.isFinite(last) ? String(last) : undefined;
+  const { live } = chat.get(), last = !to ? { snr: rx.get().last, mode: settings.get().mode } : [...thread, ...(live?.call === to ? [live] : [])].filter(m => !m.me && Number.isFinite(m.snr) && m.t > Date.now() - 1800000).at(-1);
+  return Number.isFinite(last?.snr) ? String(onShow(last.snr, last.mode)) : undefined;
 }
 /** The estimate for the report, from what was heard in the last half hour. */
 const rstOf = (to, thread) => { const { live, copy } = chat.get(); return to ? report([...thread.filter(m => m.id !== live?.id), ...(live?.call === to ? [live] : [])].filter(m => m.call === to && m.t > Date.now() - 1800000)) : reportHere(copy, rx.get().last); };
@@ -89,7 +90,7 @@ function Sturdier({ to, busy }) {
 }
 export function Composer({ to, openSettings }) {
   const s = useStore(settings, x => x), r = useStore(rx, x => x), t = useStore(tx, x => x), key = to ?? HEARD, draft = useStore(drafts, x => x[key] ?? ''), hearing = useStore(chat, x => x.active), [time, setTime] = useState(0), [gaps, askGaps] = useState(null);
-  const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), ready = expand(value, facts(to)), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode, tail: s.tail }).text : '', long = time > s.limit;
+  const busy = t.phase !== 'idle', live = busy && t.chat === key, value = live ? t.typed : draft, no = busy ? null : blocked(s, r, t), known = facts(to), end = ending(s.tail, known), ready = expand(value, known), full = s.call && !live ? compose(ready.text, { to, mine: s.call, mode: s.mode, tail: end }).text : '', long = time > s.limit;
   useEffect(() => { if (busy) return; let on = true; const w = setTimeout(async () => { const x = await measure(s.mode, full); if (on) setTime(x); }, 250); return () => { on = false; clearTimeout(w); }; }, [full, s.mode, s.txid, busy]);
   const elsewhere = !busy && to && r.signals.filter(x => x.call === to && x.last > (changed.get(to) ?? 0)).sort((a, b) => b.last - a.last)[0], moved = elsewhere && (elsewhere.mode !== s.mode || Math.abs(elsewhere.hz - s.hz) > 25) ? elsewhere : null;
   // Where this chat left off, if that isn't where the radio is now. While they are being heard, the line above says where instead.
@@ -97,7 +98,7 @@ export function Composer({ to, openSettings }) {
   const back = last && !busy && !elsewhere && (far || last.mode !== s.mode) ? { ...last, freq: r.rig.status === 'connected' ? last.freq : null } : null;
   const go = async (words, keep = '', canned = false, from = 'send') => {
     if (tx.get().phase !== 'idle' || !words.trim() || (words === value && long)) return;
-    drafts.set({ [key]: keep }); const left = await send(words, to, key, canned, from); if (left) drafts.set({ [key]: [left, drafts.get()[key]].filter(Boolean).join(' ') });
+    drafts.set({ [key]: keep }); const left = await send(words, to, key, canned, from, end); if (left) drafts.set({ [key]: [left, drafts.get()[key]].filter(Boolean).join(' ') });
   };
   /** Fills in the variables, asking for any that are missing, and hands on the finished text. */
   const fill = (text, now, use) => {
@@ -118,7 +119,7 @@ export function Composer({ to, openSettings }) {
       go(text, draft, true, `macro ${m.id}`);
     });
   };
-  const around = live ? frame(value, { to: t.to, mine: s.call, mode: s.mode, bare: t.bare, tail: s.tail }) : null;
+  const around = live ? frame(value, { to: t.to, mine: s.call, mode: s.mode, bare: t.bare, tail: t.tail }) : null;
   const hint = live ? (t.phase === 'starting' ? 'Getting ready to send' : t.phase === 'stopping' ? 'Going back to receive' : t.full ? "That's your time limit. The rest stays here for the next message." : t.closed ? 'Finishing. Anything more stays here for the next message.' : 'On the air. Keep typing to add more.')
     : busy ? (t.chat === 'tune' ? 'Sending a steady tone' : t.chat === 'test' ? 'Sending the test' : t.to ? `On the air to ${t.to}` : 'On the air') : full && hearing ? 'Someone is still sending here. Wait until they finish, then press Send.' : ready.missing.length ? 'HFchat will ask for what it needs before sending' : full && ready.text !== value ? <>Goes out as: {full.length > 90 ? `${full.slice(0, 60)}…${full.slice(-26)}` : full}</> : `Sends on ${mhz(r.rig.freq ?? 0)} MHz in ${s.mode} at ${s.hz} Hz`;
   return (<>
@@ -136,6 +137,6 @@ export function Composer({ to, openSettings }) {
         <ToolsButton>Macros and controls</ToolsButton>
         {!no && <><Text size="xs" c="dimmed" role={busy ? 'status' : undefined} flex={1} truncate>{hint}</Text>
           {busy ? t.phase === 'on' && <Text size="xs" c="dimmed" className="num">{clock(t.left)} left</Text> : full && time > 0 && <Text size="xs" c={long ? 'red' : 'dimmed'} className="num">{long ? `${clock(time)}, over your ${clock(s.limit)} limit` : `Takes ${clock(time)}`}</Text>}</>}</Group>
-      {s.tools && <Tools use={macro} no={!!no} />}
+      {s.tools && <Tools use={macro} no={!!no} known={known} to={to} />}
     </form><Gaps want={gaps} close={() => askGaps(null)} /></>);
 }

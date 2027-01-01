@@ -1,5 +1,20 @@
 # What's new
 
+## 0.21.0
+
+**K8WU Update 2: Electric Boogaloo.** K8WU sent in seven more ideas, and all of them are here. Thank you again!
+
+- **SWR and ALC** show in the top row while you send or tune. The number is green when it is good, and yellow or red with a warning sign when it is high. Flrig passes on the SWR but not the ALC, and some radios give neither.
+- **AFC** keeps you on a signal that drifts or that you didn't hit exactly, and finds one close by. Turn it off and on in the top row. **Setup > Signals** sets how far it looks, 50 Hz to either side unless you change it. It never moves while you send.
+- **Olivia and Contestia** messages start and end with the low and high tones other programs send, so stations can see and tune them more easily. That adds 2 seconds.
+- **Signal report**: the dB and the RST now read much like fldigi's, so PSK31 shows about 20 dB more than before. To have every mode on one scale, as in WSJT-X, choose **In 2500 Hz** under **Setup > Signals**.
+- **End messages with** has more choices: both callsigns, nothing, or an ending of your own, with the same variables as macros.
+- **The waterfall** can show 3, 3.5 or 4 kHz, and its sensitivity can be set by hand. Use the button at its top right.
+- **Less work for your computer**: watching the band for Olivia 16/500 takes about a third of the processor time it did, and about half with PSK31 on the air.
+- PSK signals that drift are followed further, and no longer turn to nonsense when you tune to one side of them.
+- A strong Olivia 16/500 signal is no longer named twice, on either side of where it really is.
+- The downloads are smaller, above all the one for Windows.
+
 ## 0.20.0
 
 **The K8WU release.** All but the last point came from K8WU. Thank you!

@@ -175,3 +175,10 @@ Letters that are missing altogether can't be marked. 60 to 120 simulated message
 | PSK63 | fade | 0 | 2.9% | 5.0% | 89% | 52% |
 | Contestia 8/250 | fade | -8 | 3.9% | 12.8% | 96% | 29% |
 | Olivia 8/250 | fade | -10 | 2.2% | 5.0% | 74% | 31% |
+
+## 0.21.0
+
+- Scanning, share of one core in the app's WebAssembly, 0.20.0 to 0.21.0: Olivia 8/250 9.7 to 6.8%, Olivia 16/500 27.4 to 9.1%, PSK31 6.3 to 3.5%. Letters read from weak Olivia and Contestia are the same as before.
+- PSK31 that drifts 0.5 Hz a second from 1500 Hz is read to the end, past 1520 Hz; 0.20.0 lost it at 1518 Hz. Tuned 12 to 15 Hz to one side it finds the middle.
+- fldigi 4.2.03 reads Olivia 8/250 whole with the start and end tones, as it does without them.
+- `scantest band` reports one failure, "after silence", where the first letter is lost. Over 40 other starts 0.20.0 and 0.21.0 both read 36 whole.

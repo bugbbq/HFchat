@@ -6,9 +6,8 @@ import { aimAt, familyOf } from './spotting.js';
 import { ask, createStore, settings } from './store.js';
 
 const RATE = 48000, FFT = 16384, HZ = RATE / FFT;
-export const SPAN = 3000;
-export const PRACTICE = { 'practice:band': ['PSK31', 'A busy band', 'band.wav', 900], 'practice:psk31': ['PSK31', 'PSK31', 'psk31.wav', 1500], 'practice:jtty': ['JTTY', 'JTTY', 'jtty.wav', 1500], 'practice:olivia': ['Olivia 8/250', 'Olivia 8/250', 'olivia-8-250.wav', 1500], 'practice:contestia': ['Contestia 8/250', 'Contestia 8/250', 'contestia-8-250.wav', 1500] };
-export const rx = createStore({ inputs: [], source: '', level: 0, steady: 0, hidden: false, peak: 0, snr: null, last: null, note: 'Starting', warn: false, listening: false, signals: [], checking: false, rig: { status: 'offline', message: 'Connecting to the radio', freq: null, band: null, mode: null }, tuning: false });
+export const PRACTICE = { 'practice:band': ['PSK31', 'A busy band', 'band.ogg', 900], 'practice:psk31': ['PSK31', 'PSK31', 'psk31.ogg', 1500], 'practice:jtty': ['JTTY', 'JTTY', 'jtty.ogg', 1500], 'practice:olivia': ['Olivia 8/250', 'Olivia 8/250', 'olivia-8-250.ogg', 1500], 'practice:contestia': ['Contestia 8/250', 'Contestia 8/250', 'contestia-8-250.ogg', 1500] };
+export const rx = createStore({ inputs: [], source: '', level: 0, steady: 0, hidden: false, peak: 0, snr: null, last: null, home: settings.get().hz, meters: null, note: 'Starting', warn: false, listening: false, signals: [], checking: false, rig: { status: 'offline', message: 'Connecting to the radio', freq: null, band: null, mode: null }, tuning: false });
 const note = (text, warn = false) => { const s = rx.get(); if (s.note !== text || s.warn !== warn) rx.set({ note: text, warn }); };
 
 // ---- Decoders: one follows the tuned signal, the other watches the whole band.
@@ -23,6 +22,7 @@ decoder.addEventListener('message', ({ data }) => {
     const now = performance.now();
     peaks = [...peaks.filter(p => now - p.at < HOLD), { at: now, v: data.steady }]; const snr = Number.isFinite(data.snr) ? Math.round(data.snr) : null;
     rx.set({ snr, last: snr ?? rx.get().last, peak: Math.max(...peaks.map(p => p.v)), steady: data.steady, hidden: hides(data.steady), level: Math.max(0, Math.min(1, 1 + Math.log10(data.level + 1e-6) / 3.5)) });
+    if (data.tuned?.id === session) stay(data.tuned.hz);
     if (data.peak > 1e-5) zeroSince = now;
     if (data.peak > 0.98) loudUntil = now + 3000;
     if (now - zeroSince > 3000) note('No sound is coming from the radio', true);
@@ -46,21 +46,21 @@ scanner.addEventListener('message', ({ data }) => {
 let heardRsid = () => {};
 /** Calls back with { mode, hz } for each RSID heard. */
 export const onRsid = f => { heardRsid = f; };
-const KEEP = { you: 600, with: 600, cq: 180 }, TOP = 3100;                            // seconds a signal stays listed after it stops
+const KEEP = { you: 600, with: 600, cq: 180 };                            // seconds a signal stays listed after it stops
 const publish = () => {
   if (deafSince) return;                                       // nothing can be heard while sending, so nothing has gone
   const list = [...signals.values()].map(s => {
     // The station in the operator's own contact stays that, also when its callsign is missing or misread for a while.
     const p = s.kind === 'me' ? null : messages.partnerAt(s); return p && s.kind !== 'cq' && messages.isPartner(s.call, p) ? { ...s, call: p, kind: 'with', other: null } : s;
-  }).filter(s => { const keep = Date.now() - s.last <= (KEEP[s.kind] ?? 90) * 1000; if (!keep) signals.delete(s.id); return keep && s.hz + MODES[s.mode].width / 2 < TOP; });    // the radio passes nothing above that
+  }).filter(s => { const keep = Date.now() - s.last <= (KEEP[s.kind] ?? 90) * 1000; if (!keep) signals.delete(s.id); return keep && s.hz + MODES[s.mode].width / 2 < settings.get().span + 100; });    // what is off the waterfall can't be labelled there
   const now = latestOnly(list); for (const s of list) if (!now.includes(s)) signals.delete(s.id);
-  rx.set({ signals: now.sort((a, b) => a.hz - b.hz) }); settle(now);
+  rx.set({ signals: now.sort((a, b) => a.hz - b.hz) }); settle(now); seek(now);
 };
 setInterval(publish, 5000);
 function rescan() { run++; signals = new Map(); scanner.postMessage({ restart: run }); publish(); }
 
 function tune() {
-  clearTimeout(resting);
+  clearTimeout(resting); resting = 0;
   const { mode, hz } = settings.get(); peaks = []; rx.set({ snr: null, last: null, peak: 0 });
   decoder.postMessage({ open: { id: ++session, mode: engineName(mode), hz, back: messages.retune({ mode, hz }) } });
 }
@@ -71,11 +71,32 @@ const hides = steady => { const s = settings.get(), now = onScale(steady); retur
 /** How good a signal must be before its text shows, 0 to 100. Whether someone is sending is noticed all the same. */
 export function setSquelch(squelch) { settings.set({ squelch }); decoder.postMessage({ squelch: squelch / 100 * .8 }); }
 let peaks = []; const HOLD = 15000;                            // the best signal of the last 15 seconds is marked on the squelch
-const clamp = hz => Math.round(Math.max(100, Math.min(2900, hz)));
-export function select(mode, hz) { settings.set({ mode, hz: clamp(hz) }); tune(); }
+const clamp = hz => Math.round(Math.max(100, Math.min(settings.get().span - 100, hz)));
+export function select(mode, hz) { settings.set({ mode, hz: clamp(hz) }); home(); tune(); }
 /** Moves the tuned spot along. The decoder follows once it rests, as a wheel sends many small steps. */
-export function nudge(by) { settings.set({ hz: clamp(settings.get().hz + by) }); session++; clearTimeout(resting); resting = setTimeout(tune, 180); }
+export function nudge(by) { settings.set({ hz: clamp(settings.get().hz + by) }); home(); session++; clearTimeout(resting); resting = setTimeout(() => { resting = 0; tune(); }, 180); }
 let resting = 0;
+
+// ---- AFC: stays on a signal that drifts or wasn't hit exactly, and finds one close by. Never further than `reach` from where the operator tuned.
+let found = false;                                             // has the scanner also heard a signal where the decoder is? Then others nearby are somebody else
+const home = () => { found = false; rx.set({ home: settings.get().hz }); };
+const within = hz => settings.get().afc && !deafSince && !resting && !aim && Math.abs(hz - rx.get().home) <= settings.get().reach;
+const shift = hz => { const { mode } = settings.get(); settings.set({ hz: clamp(hz) }); messages.follow({ mode, hz: settings.get().hz }); };
+const heardAt = (list, hz) => list.some(s => s.on && s.mode === settings.get().mode && Math.abs(s.hz - hz) < 8);
+/** The decoder has the signal, and knows better where its middle is. A jump counts only if the scanner hears something there too. */
+function stay(hz) { if (rx.get().hidden || !within(hz) || (Math.abs(hz - settings.get().hz) > 10 && !heardAt(rx.get().signals, hz))) return; if (Math.abs(hz - settings.get().hz) >= 2) shift(hz); }
+/** The scanner has found a signal in this mode nearby, and the decoder has nothing, or only the splatter at a strong signal's side. */
+function seek(list) {
+  const { mode, hz } = settings.get(), { active, view } = messages.chat.get(), partner = messages.partnerAt({ mode, hz }), mine = s => s.call && (s.call === view || s.call === partner);
+  if (active && !found) found = heardAt(list, hz);
+  if (active && (found || partner)) return;
+  const s = list.filter(s => s.on && s.mode === mode && within(s.hz) && Math.abs(s.hz - hz) >= 3 && (!found || mine(s) || Math.abs(s.hz - hz) < 15)).sort((a, b) => Math.abs(a.hz - hz) - Math.abs(b.hz - hz))[0];
+  if (s) { shift(s.hz); tune(); }
+}
+export function setAfc(afc) { settings.set({ afc }); home(); }
+export const setReach = reach => { settings.set({ reach }); home(); };
+/** How much of the band the waterfall shows, in hertz. */
+export function setSpan(span) { settings.set({ span }); const { mode, hz } = settings.get(); if (clamp(hz) !== hz) select(mode, hz); publish(); }
 /** Tunes to a labelled signal: opens the chat if there is one with that station, or listens in. */
 export function pick(s) { select(s.mode, s.hz); messages.open(!rx.get().source.startsWith('practice:') && messages.chat.get().chats.some(c => c.call === s.call) ? s.call : messages.HEARD); }
 /** Tunes to a spot on the waterfall, in whichever mode is being used there. */
@@ -169,11 +190,11 @@ const DARK = [[0, 20, 20, 20], [.3, 24, 58, 95], [.55, 34, 139, 230], [.8, 116, 
 const FLAT = dark => [...(dark ? ['#000000', '#101040'] : ['#1b3350', '#20508c']), '#0058d8', '#3cbcfc', '#f8b800', '#fcfcfc'], LEVELS = [90, 120, 155, 190, 225, 256];
 const flat = list => { const rgb = list.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))); return Array.from({ length: 256 }, (_, i) => rgb[LEVELS.findIndex(l => i < l)]); };
 const ramp = STOPS => Array.from({ length: 256 }, (_, i) => { const x = i / 255, k = Math.max(1, STOPS.findIndex(s => s[0] >= x)), a = STOPS[k - 1], b = STOPS[k], t = (x - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(c => a[c] + (b[c] - a[c]) * t); });
-let db = null, floor = null; const power = new Float32Array(1200);
+let db = null, floor = null; const power = new Float32Array(1400);
 /** Draws the waterfall on a canvas until the returned function is called. */
-export function paint(cv, dark, retro = false) {
+export function paint(cv, dark, retro = false, span = 3000) {
   const shades = retro ? flat(FLAT(dark)) : ramp(dark ? DARK : LIGHT), B = retro ? 4 : 1, seen = new Float32Array(cv.width / B); let turn = 0;
-  const g = cv.getContext('2d', { alpha: false }), W = cv.width, line = g.createImageData(W, B);
+  const g = cv.getContext('2d', { alpha: false }), W = cv.width, per = span / HZ / W, line = g.createImageData(W, B);
   g.fillStyle = dark ? (retro ? '#000' : '#141414') : '#1b3350'; g.fillRect(0, 0, W, cv.height);
   const timer = setInterval(() => {
     if (!node || !analyser || deafSince) return;               // while sending, the radio gives no picture of the band
@@ -181,8 +202,9 @@ export function paint(cv, dark, retro = false) {
     if (!Number.isFinite(db[200])) return;
     const mid = Float32Array.from(db.subarray(100, 950)).sort()[425];
     floor = floor === null || Math.abs(mid - floor) > 15 ? mid : floor + (mid - floor) * .05;
-    for (let i = 0; i < 1200; i++) power[i] += (10 ** (db[i] / 10) - power[i]) * .15;
-    for (let x = 0; x < W; x++) seen[x / B | 0] = Math.max(seen[x / B | 0], Math.min(255, (db[x] - floor + 4) * 6.5));
+    for (let i = 0; i < 1400; i++) power[i] += (10 ** (db[i] / 10) - power[i]) * .15;
+    const gain = 4 + (settings.get().gain ?? 0);
+    for (let x = 0; x < W; x++) { let v = -999; for (let i = Math.floor(x * per); i < Math.max((x + 1) * per, Math.floor(x * per) + 1); i++) v = Math.max(v, db[i]); seen[x / B | 0] = Math.max(seen[x / B | 0], Math.min(255, (v - floor + gain) * 6.5)); }
     if (++turn % B) return;
     for (let i = 0; i < W * B; i++) { line.data.set(shades[seen[i % W / B | 0] | 0], i * 4); line.data[i * 4 + 3] = 255; }
     seen.fill(0); g.drawImage(cv, 0, 0, W, cv.height - B, 0, B, W, cv.height - B); g.putImageData(line, 0, 0);
@@ -194,7 +216,7 @@ function snap(hz, mode) {
   if (!mode.startsWith('PSK')) return hz;
   const w = MODES[mode].width;
   for (let n = 0; n < 4; n++) {
-    const a = Math.max(1, Math.round((hz - w) / HZ)), b = Math.min(1198, Math.round((hz + w) / HZ)), base = Math.min(...power.subarray(a, b + 1)) * 4;
+    const a = Math.max(1, Math.round((hz - w) / HZ)), b = Math.min(1398, Math.round((hz + w) / HZ)), base = Math.min(...power.subarray(a, b + 1)) * 4;
     let sum = 0, at = 0;
     for (let i = a; i <= b; i++) { const p = Math.max(0, power[i] - base); sum += p; at += p * i * HZ; }
     if (!sum) return hz;
@@ -208,6 +230,9 @@ radio.onChange(rig => {
   const old = rx.get().rig; rx.set({ rig });
   if (rig.freq !== old.freq && old.freq !== null) { decoder.postMessage({ forget: true }); messages.finish(); messages.forget(); if (!PRACTICE[rx.get().source]) rescan(); }
 });
+let alc = [];
+radio.onMeters(m => { alc = m.alc === null ? [] : [...alc, m.alc].slice(-4); rx.set({ meters: { swr: m.swr, alc: alc.length ? Math.max(...alc) : null } }); });   // the highest ALC of the last moments, as it jumps about
+export const clearMeters = () => { alc = []; rx.set({ meters: null }); };
 const FLRIG = 4;                                               // Hamlib's number for it
 /** Connects as chosen in Setup: through HFchat's own rigctld, to the radio or to Flrig, or through one that another program runs. */
 export function connectRadio() { const { host, port, rigBy, radio: r, flrig: f } = settings.get(); rigBy === 'flrig' ? radio.run({ model: FLRIG, link: 'network', device: `${f.host}:${f.port}`, ptt: 'RIG', port: Number(r.port) }) : rigBy === 'hfchat' ? radio.run({ ...r, port: Number(r.port) }) : radio.connect(host, port); }
