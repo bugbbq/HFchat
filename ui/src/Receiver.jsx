@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Anchor, Badge, Button, Group, Popover, Progress, SegmentedControl, Slider, Switch, Text } from '@mantine/core';
-import { IconAdjustmentsHorizontal, IconAlertTriangle, IconArrowsHorizontal, IconCheck, IconTarget } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconAlertTriangle, IconTarget } from '@tabler/icons-react';
 import { useEffect, useRef } from 'react';
 import { BandMenu } from './App.jsx';
 import { onShow } from './decibels.js';
@@ -7,7 +7,7 @@ import { chat, follow } from './messages.js';
 import { ModeSelect } from './ModeSelect.jsx';
 import { MODES, callingHz, hasSpot, mhz } from './modes.js';
 import { fail } from './notes.jsx';
-import { goTo, nudge, paint, pick, pickAt, rx, select, setAfc, setSpan } from './receiver.js';
+import { goTo, nudge, paint, pick, pickAt, rx, select, setSpan } from './receiver.js';
 import { tx } from './transmit.js';
 import { reportHere } from './report.js';
 import { settings, useLook, useRetro, useStore } from './store.js';
@@ -50,7 +50,7 @@ function View() {
 export function Receiver({ openSettings }) {
   const canvas = useRef(), mode = useStore(settings, s => s.mode), hz = useStore(settings, s => s.hz);
   const { note, warn, checking, rig, level, hidden, snr, last } = useStore(rx, s => s), active = useStore(chat, s => s.active), copy = useStore(chat, s => s.copy), rst = reportHere(copy, last), sending = useStore(tx, s => s.phase !== 'idle');
-  const span = useStore(settings, s => s.span), afc = useStore(settings, s => s.afc), reach = useStore(settings, s => s.reach), db = useStore(settings, s => s.db), top = last === null ? null : onShow(last, mode);
+  const span = useStore(settings, s => s.span), db = useStore(settings, s => s.db), top = last === null ? null : onShow(last, mode);
   const dark = useLook() === 'dark', retro = useRetro(); useEffect(() => paint(canvas.current, dark, retro, span), [dark, retro, span]);
   const width = MODES[mode].width, meet = rig.status === 'connected' && rig.band ? callingHz(mode, rig.band) : null, on = rig.status === 'connected', away = meet && Math.abs(rig.freq - meet) > 500;
   const keys = e => { const d = { ArrowLeft: -1, ArrowRight: 1, PageDown: -10, PageUp: 10 }[e.key] * settings.get().keys; if (d && e.target === e.currentTarget) { e.preventDefault(); nudge(d); } };
@@ -75,8 +75,7 @@ export function Receiver({ openSettings }) {
           {meet && away && <Button size="sm" onClick={() => goTo(mode, rig.band).catch(fail("The radio didn't move"))} leftSection={<IconTarget size={18} stroke={1.5} />}>Go to {hasSpot(mode, rig.band) ? mode : 'digital'} spot, {mhz(meet)}</Button>}</Group>
         <Badge variant="light" tt="none" color={sending ? 'red' : active || checking ? 'blue' : 'gray'}>{sending ? 'Sending' : checking ? 'Checking the mode' : active ? (hidden ? 'Below the squelch' : 'Receiving') : 'No signal here'}</Badge>
         {sending ? <Meters /> : <><div className="snr" title={`Signal-to-noise ratio, ${db === 'fldigi' ? 'on the scale fldigi uses' : 'with the noise taken in 2500 Hz, as in WSJT-X'}`}><Text size="xs" c="dimmed" lh={1.3}>{snr === null && last !== null ? 'Last signal' : 'Signal'}</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">{last === null ? 'None yet' : `${top} dB SNR`}</Text></div>
-        {rst && <div className="snr" title="HFchat's estimate: how many letters are clear, and how strong the signal is. The tone isn't measured."><Text size="xs" c="dimmed" lh={1.3}>RST</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">about {rst}</Text></div>}
-        <Button size="xs" variant={afc ? 'light' : 'default'} aria-pressed={afc} title={afc ? `Stays on a signal that drifts, and finds one within ${reach} Hz of where you tune` : 'Stays exactly where you tune'} leftSection={afc ? <IconCheck size={16} stroke={2} /> : <IconArrowsHorizontal size={16} stroke={1.5} />} onClick={() => setAfc(!afc)}>AFC</Button></>}
+        {rst && <div className="snr" title="HFchat's estimate: how many letters are clear, and how strong the signal is. The tone isn't measured."><Text size="xs" c="dimmed" lh={1.3}>RST</Text><Text size="sm" fw={600} lh={1.3} c={snr === null ? 'dimmed' : undefined} className="num">about {rst}</Text></div>}</>}
         <Text size="sm" c="dimmed" ml="auto" role="status">{warn ? '' : sending ? 'Not listening while you send' : note}</Text>
         {!sending && <Progress value={level * 100} w={96} size="sm" aria-label="Sound from the radio" />}
       </Group>

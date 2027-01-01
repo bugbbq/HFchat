@@ -77,10 +77,10 @@ export function select(mode, hz) { settings.set({ mode, hz: clamp(hz) }); home()
 export function nudge(by) { settings.set({ hz: clamp(settings.get().hz + by) }); home(); session++; clearTimeout(resting); resting = setTimeout(() => { resting = 0; tune(); }, 180); }
 let resting = 0;
 
-// ---- AFC: stays on a signal that drifts or wasn't hit exactly, and finds one close by. Never further than `reach` from where the operator tuned.
+// ---- AFC: stays on a signal that drifts or wasn't hit exactly, and finds one close by. Never further than `reach` from where the operator tuned, and 0 turns it off.
 let found = false;                                             // has the scanner also heard a signal where the decoder is? Then others nearby are somebody else
 const home = () => { found = false; rx.set({ home: settings.get().hz }); };
-const within = hz => settings.get().afc && !deafSince && !resting && !aim && Math.abs(hz - rx.get().home) <= settings.get().reach;
+const within = hz => settings.get().reach > 0 && !deafSince && !resting && !aim && Math.abs(hz - rx.get().home) <= settings.get().reach;
 const shift = hz => { const { mode } = settings.get(); settings.set({ hz: clamp(hz) }); messages.follow({ mode, hz: settings.get().hz }); };
 const heardAt = (list, hz) => list.some(s => s.on && s.mode === settings.get().mode && Math.abs(s.hz - hz) < 8);
 /** The decoder has the signal, and knows better where its middle is. A jump counts only if the scanner hears something there too. */
@@ -93,7 +93,6 @@ function seek(list) {
   const s = list.filter(s => s.on && s.mode === mode && within(s.hz) && Math.abs(s.hz - hz) >= 3 && (!found || mine(s) || Math.abs(s.hz - hz) < 15)).sort((a, b) => Math.abs(a.hz - hz) - Math.abs(b.hz - hz))[0];
   if (s) { shift(s.hz); tune(); }
 }
-export function setAfc(afc) { settings.set({ afc }); home(); }
 export const setReach = reach => { settings.set({ reach }); home(); };
 /** How much of the band the waterfall shows, in hertz. */
 export function setSpan(span) { settings.set({ span }); const { mode, hz } = settings.get(); if (clamp(hz) !== hz) select(mode, hz); publish(); }
